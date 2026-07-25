@@ -116,10 +116,15 @@ export default function MeetingsPage() {
   const { data: projects } = useListProjects();
   const { data: usersList } = useListUsers();
 
-  const isUserAdminOrManager = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "MANAGER";
+  const isUserAdminOrManager = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "MANAGER" || user?.role === "ADMIN";
+
+  const canManageMeeting = (m: Meeting) => {
+    if (!m) return false;
+    if (isUserAdminOrManager) return true;
+    return m.organizerId === user?.id || m.organizerId === (user as any)?.userId;
+  };
 
   const fetchMeetings = async () => {
-    setLoading(true);
     try {
       const res = await fetch("/api/meetings", {
         headers: {
@@ -138,7 +143,46 @@ export default function MeetingsPage() {
 
   useEffect(() => {
     fetchMeetings();
+    const interval = setInterval(fetchMeetings, 3500); // Poll every 3.5s for snappy synchronization
+
+    const handleRefresh = () => fetchMeetings();
+    window.addEventListener("agency_meetings_updated", handleRefresh);
+    window.addEventListener("agency_notifications_updated", handleRefresh);
+    window.addEventListener("agency_notifications_refresh", handleRefresh);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("agency_meetings_updated", handleRefresh);
+      window.removeEventListener("agency_notifications_updated", handleRefresh);
+      window.removeEventListener("agency_notifications_refresh", handleRefresh);
+    };
   }, []);
+
+  // Handle URL deep-linking via query parameter ?id=xyz
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const targetId = searchParams.get("id");
+    if (targetId) {
+      if (meetings.length > 0) {
+        const found = meetings.find((m) => m.id === targetId);
+        if (found) {
+          setViewMeeting(found);
+        }
+      } else {
+        // Direct fetch if meetings list not loaded yet
+        fetch(`/api/meetings/${targetId}`, {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("auth_token") || localStorage.getItem("token")}`,
+          },
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((m) => {
+            if (m) setViewMeeting(m);
+          })
+          .catch(() => {});
+      }
+    }
+  }, [meetings]);
 
   const resetForm = () => {
     setModalMode("CREATE");
@@ -353,11 +397,9 @@ export default function MeetingsPage() {
               Manage client & team meetings with persistent schedules, edit controls, and notifications
             </p>
           </div>
-          {isUserAdminOrManager && (
-            <Button onClick={openCreateDialog} className="gap-2 shadow-xs shrink-0">
-              <Plus className="h-4 w-4" /> Schedule Meeting
-            </Button>
-          )}
+          <Button onClick={openCreateDialog} className="gap-2 shadow-xs shrink-0">
+            <Plus className="h-4 w-4" /> Schedule Meeting
+          </Button>
         </div>
 
         {/* Filters & Search Bar */}
@@ -407,9 +449,7 @@ export default function MeetingsPage() {
             <p className="text-xs mt-1">
               {searchQuery || statusFilter !== "ALL"
                 ? "Try adjusting your search query or status filters."
-                : isUserAdminOrManager
-                ? 'Click "Schedule Meeting" above to set up a new meeting with your team or client.'
-                : "No upcoming meetings scheduled for you yet."}
+                : 'Click "Schedule Meeting" above to set up a new meeting with your team or client.'}
             </p>
           </Card>
         ) : (
@@ -453,7 +493,7 @@ export default function MeetingsPage() {
                           </DropdownMenuItem>
                         )}
 
-                        {isUserAdminOrManager && (
+                        {canManageMeeting(m) && (
                           <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => openEditDialog(m)}>
@@ -572,7 +612,17 @@ export default function MeetingsPage() {
         )}
 
         {/* View Meeting Details Dialog */}
-        <Dialog open={!!viewMeeting} onOpenChange={(open) => !open && setViewMeeting(null)}>
+        <Dialog
+          open={!!viewMeeting}
+          onOpenChange={(open) => {
+            if (!open) {
+              setViewMeeting(null);
+              if (window.location.search.includes("id=")) {
+                window.history.replaceState({}, "", "/meetings");
+              }
+            }
+          }}
+        >
           <DialogContent className="max-w-md">
             {viewMeeting && (
               <div className="space-y-4">
@@ -670,7 +720,7 @@ export default function MeetingsPage() {
                 </div>
 
                 <DialogFooter className="gap-2 sm:gap-0">
-                  {isUserAdminOrManager && (
+                  {canManageMeeting(viewMeeting) && (
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -683,7 +733,16 @@ export default function MeetingsPage() {
                       <Edit3 className="h-3.5 w-3.5" /> Edit Meeting
                     </Button>
                   )}
-                  <Button variant="secondary" onClick={() => setViewMeeting(null)} className="text-xs">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setViewMeeting(null);
+                      if (window.location.search.includes("id=")) {
+                        window.history.replaceState({}, "", "/meetings");
+                      }
+                    }}
+                    className="text-xs"
+                  >
                     Close
                   </Button>
                 </DialogFooter>

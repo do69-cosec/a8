@@ -88,20 +88,41 @@ router.post("/", requirePermission("projects.create"), asyncHandler(async (req, 
   const requesterId = (req as any).userId;
   const [row] = await db.insert(projectsTable).values({ ...sanitized, createdBy: requesterId }).returning();
 
-  if (row && row.assignedTo && row.assignedTo !== requesterId) {
+  if (row) {
     try {
-      await NotificationService.createNotification({
-        userId: row.assignedTo,
-        title: "📁 New Project Assignment",
-        message: `You have been assigned to project '${row.name}'.`,
+      const [creator] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, requesterId));
+      const creatorName = creator?.name || "A user";
+
+      // 1. Notify assigned user if assignedTo is set and different from creator
+      if (row.assignedTo && row.assignedTo !== requesterId) {
+        await NotificationService.createNotification({
+          userId: row.assignedTo,
+          title: "📁 New Project Assigned",
+          message: `${creatorName} assigned you to the project "${row.name}".`,
+          type: "PROJECT",
+          priority: (row.priority as any) || "HIGH",
+          referenceId: row.id,
+          referenceType: "PROJECT",
+          createdBy: requesterId,
+          action: "PROJECT_ASSIGNED",
+          actionUrl: `/projects/${row.id}`,
+        });
+      }
+
+      // 2. Notify Admins and Managers about project creation
+      await NotificationService.notifyAdminsAndManagers({
+        title: "📁 New Project Created",
+        message: `${creatorName} created project "${row.name}".`,
         type: "PROJECT",
-        priority: (row.priority as any) || "HIGH",
+        priority: (row.priority as any) || "MEDIUM",
         referenceId: row.id,
         referenceType: "PROJECT",
         createdBy: requesterId,
+        action: "PROJECT_CREATED",
+        actionUrl: `/projects/${row.id}`,
       });
     } catch (e) {
-      console.warn("Failed to create project assignment notification:", e);
+      console.warn("Failed to create project creation notification:", e);
     }
   }
 
@@ -193,85 +214,186 @@ router.patch("/:id", requirePermission("projects.edit"), asyncHandler(async (req
 
   // Handle notifications
   try {
+    const [updater] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, requesterId));
+    const updaterName = updater?.name || "A user";
+
     // 1. If assignedTo changed or newly set
-    if (sanitized.assignedTo && sanitized.assignedTo !== project.assignedTo && sanitized.assignedTo !== requesterId) {
-      await NotificationService.createNotification({
-        userId: sanitized.assignedTo,
-        title: "📁 Project Assignment",
-        message: `You have been assigned to project '${row.name}'.`,
+    if (sanitized.assignedTo !== undefined && sanitized.assignedTo !== project.assignedTo) {
+      if (sanitized.assignedTo && sanitized.assignedTo !== requesterId) {
+        await NotificationService.createNotification({
+          userId: sanitized.assignedTo,
+          title: "📁 Project Assigned",
+          message: `${updaterName} assigned you to the project "${row.name}".`,
+          type: "PROJECT",
+          priority: "HIGH",
+          referenceId: row.id,
+          referenceType: "PROJECT",
+          createdBy: requesterId,
+          action: "PROJECT_ASSIGNED",
+          actionUrl: `/projects/${row.id}`,
+        });
+      }
+
+      const [assignedEmp] = sanitized.assignedTo
+        ? await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, sanitized.assignedTo))
+        : [null];
+      const assignedEmpName = assignedEmp?.name || "an employee";
+
+      await NotificationService.notifyAdminsAndManagers({
+        title: "📁 Project Assigned",
+        message: sanitized.assignedTo
+          ? `${updaterName} assigned ${assignedEmpName} to the project "${row.name}".`
+          : `${updaterName} unassigned the project "${row.name}".`,
         type: "PROJECT",
-        priority: "HIGH",
+        priority: "MEDIUM",
         referenceId: row.id,
         referenceType: "PROJECT",
         createdBy: requesterId,
+        action: "PROJECT_ASSIGNED",
+        actionUrl: `/projects/${row.id}`,
       });
     }
 
     // 2. If employee accepted or rejected
     if (sanitized.assignmentStatus && (sanitized.assignmentStatus === "ACCEPTED" || sanitized.assignmentStatus === "REJECTED")) {
-      const [emp] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, requesterId));
-      const empName = emp?.name || "An employee";
-
-      const admins = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.systemRole, "SUPER_ADMIN"));
-      const recipients = new Set<string>();
-      if (project.createdBy) recipients.add(project.createdBy);
-      admins.forEach((a) => recipients.add(a.id));
-
       const isAccepted = sanitized.assignmentStatus === "ACCEPTED";
       const title = isAccepted ? "✅ Project Assignment Accepted" : "❌ Project Assignment Rejected";
       const message = isAccepted
-        ? `${empName} accepted the project assignment for '${row.name}'.`
-        : `${empName} rejected project '${row.name}'. Reason: ${sanitized.rejectionReason || "No reason specified"}`;
+        ? `${updaterName} accepted the project assignment for '${row.name}'.`
+        : `${updaterName} rejected project '${row.name}'. Reason: ${sanitized.rejectionReason || "No reason specified"}`;
 
-      for (const rId of recipients) {
-        if (rId !== requesterId) {
-          await NotificationService.createNotification({
-            userId: rId,
-            title,
-            message,
-            type: "PROJECT",
-            priority: isAccepted ? "MEDIUM" : "HIGH",
-            referenceId: row.id,
-            referenceType: "PROJECT",
-            createdBy: requesterId,
-          });
-        }
-      }
-    }
-
-    // 3. Deadline changed
-    if (sanitized.dueDate && sanitized.dueDate !== project.dueDate && row.assignedTo && row.assignedTo !== requesterId) {
-      await NotificationService.createNotification({
-        userId: row.assignedTo,
-        title: "⏰ Project Deadline Changed",
-        message: `Deadline for project '${row.name}' was updated to ${sanitized.dueDate}`,
+      await NotificationService.notifyAdminsAndManagers({
+        title,
+        message,
         type: "PROJECT",
-        priority: "HIGH",
+        priority: isAccepted ? "MEDIUM" : "HIGH",
         referenceId: row.id,
         referenceType: "PROJECT",
         createdBy: requesterId,
+        action: isAccepted ? "PROJECT_APPROVED" : "PROJECT_REJECTED",
+        actionUrl: `/projects/${row.id}`,
       });
+
+      if (project.createdBy && project.createdBy !== requesterId) {
+        await NotificationService.createNotification({
+          userId: project.createdBy,
+          title,
+          message,
+          type: "PROJECT",
+          priority: isAccepted ? "MEDIUM" : "HIGH",
+          referenceId: row.id,
+          referenceType: "PROJECT",
+          createdBy: requesterId,
+          action: isAccepted ? "PROJECT_APPROVED" : "PROJECT_REJECTED",
+          actionUrl: `/projects/${row.id}`,
+        });
+      }
     }
 
-    // 4. Project Completed
-    if (sanitized.status === "COMPLETED" && project.status !== "COMPLETED") {
-      const notifyUsers = new Set<string>();
-      if (row.assignedTo) notifyUsers.add(row.assignedTo);
-      if (row.createdBy) notifyUsers.add(row.createdBy);
+    // 3. Status Changed
+    if (sanitized.status && sanitized.status !== project.status) {
+      let statusTitle = "📝 Project Status Changed";
+      let statusMsg = `${updaterName} changed status of project "${row.name}" to ${sanitized.status.replace("_", " ")}.`;
+      let statusAction = "PROJECT_STATUS_CHANGED";
+      let statusPriority: "LOW" | "MEDIUM" | "HIGH" | "URGENT" = "MEDIUM";
 
-      for (const targetId of notifyUsers) {
-        if (targetId !== requesterId) {
-          await NotificationService.createNotification({
-            userId: targetId,
-            title: "🎉 Project Completed",
-            message: `Project '${row.name}' has been marked as COMPLETED`,
-            type: "PROJECT",
-            priority: "HIGH",
-            referenceId: row.id,
-            referenceType: "PROJECT",
-            createdBy: requesterId,
-          });
-        }
+      if (sanitized.status === "UNDER_REVIEW") {
+        statusTitle = "⏳ Project Submitted for Review";
+        statusMsg = `${updaterName} submitted project "${row.name}" for review.`;
+        statusAction = "PROJECT_SUBMITTED";
+        statusPriority = "HIGH";
+      } else if (sanitized.status === "COMPLETED") {
+        statusTitle = "🎉 Project Completed";
+        statusMsg = `${updaterName} marked project "${row.name}" as COMPLETED.`;
+        statusAction = "PROJECT_COMPLETED";
+        statusPriority = "HIGH";
+      } else if (
+        (project.status === "COMPLETED" || project.status === "CANCELLED" || project.status === "ON_HOLD") &&
+        (sanitized.status === "IN_PROGRESS" || sanitized.status === "PLANNING" || sanitized.status === "NOT_STARTED")
+      ) {
+        statusTitle = "🔄 Project Reopened";
+        statusMsg = `${updaterName} reopened project "${row.name}".`;
+        statusAction = "PROJECT_REOPENED";
+        statusPriority = "HIGH";
+      } else if (project.status === "UNDER_REVIEW" && (sanitized.status === "IN_PROGRESS" || sanitized.status === "COMPLETED")) {
+        statusTitle = "✅ Project Approved";
+        statusMsg = `${updaterName} approved project "${row.name}".`;
+        statusAction = "PROJECT_APPROVED";
+        statusPriority = "HIGH";
+      } else if (project.status === "UNDER_REVIEW" && (sanitized.status === "CANCELLED" || sanitized.status === "ON_HOLD")) {
+        statusTitle = "❌ Project Rejected";
+        statusMsg = `${updaterName} rejected project "${row.name}".`;
+        statusAction = "PROJECT_REJECTED";
+        statusPriority = "HIGH";
+      }
+
+      await NotificationService.notifyAdminsAndManagers({
+        title: statusTitle,
+        message: statusMsg,
+        type: "PROJECT",
+        priority: statusPriority,
+        referenceId: row.id,
+        referenceType: "PROJECT",
+        createdBy: requesterId,
+        action: statusAction,
+        actionUrl: `/projects/${row.id}`,
+      });
+
+      const extraNotify = new Set<string>();
+      if (row.assignedTo) extraNotify.add(row.assignedTo);
+      if (project.createdBy) extraNotify.add(project.createdBy);
+      extraNotify.delete(requesterId);
+
+      for (const targetId of extraNotify) {
+        await NotificationService.createNotification({
+          userId: targetId,
+          title: statusTitle,
+          message: statusMsg,
+          type: "PROJECT",
+          priority: statusPriority,
+          referenceId: row.id,
+          referenceType: "PROJECT",
+          createdBy: requesterId,
+          action: statusAction,
+          actionUrl: `/projects/${row.id}`,
+        });
+      }
+    } else if (
+      (requesterRole === "EMPLOYEE" || (sanitized.dueDate && sanitized.dueDate !== project.dueDate)) &&
+      !sanitized.assignmentStatus
+    ) {
+      // 4. Employee updated project or deadline changed without status change
+      const isDeadlineChange = sanitized.dueDate && sanitized.dueDate !== project.dueDate;
+      const title = isDeadlineChange ? "⏰ Project Deadline Changed" : "📁 Project Updated";
+      const message = isDeadlineChange
+        ? `${updaterName} updated deadline for project "${row.name}".`
+        : `${updaterName} updated project "${row.name}".`;
+
+      await NotificationService.notifyAdminsAndManagers({
+        title,
+        message,
+        type: "PROJECT",
+        priority: "MEDIUM",
+        referenceId: row.id,
+        referenceType: "PROJECT",
+        createdBy: requesterId,
+        action: "PROJECT_UPDATED",
+        actionUrl: `/projects/${row.id}`,
+      });
+
+      if (row.assignedTo && row.assignedTo !== requesterId) {
+        await NotificationService.createNotification({
+          userId: row.assignedTo,
+          title,
+          message,
+          type: "PROJECT",
+          priority: "MEDIUM",
+          referenceId: row.id,
+          referenceType: "PROJECT",
+          createdBy: requesterId,
+          action: "PROJECT_UPDATED",
+          actionUrl: `/projects/${row.id}`,
+        });
       }
     }
   } catch (e) {
@@ -282,7 +404,47 @@ router.patch("/:id", requirePermission("projects.edit"), asyncHandler(async (req
 }));
 
 router.delete("/:id", requirePermission("projects.delete"), asyncHandler(async (req, res) => {
+  const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, req.params.id as string));
+  const requesterId = (req as any).userId;
+
   await db.delete(projectsTable).where(eq(projectsTable.id, (req.params.id as string)));
+
+  if (project) {
+    try {
+      const [deleter] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, requesterId));
+      const deleterName = deleter?.name || "A user";
+
+      await NotificationService.notifyAdminsAndManagers({
+        title: "🗑️ Project Deleted",
+        message: `${deleterName} deleted project "${project.name}".`,
+        type: "PROJECT",
+        priority: "HIGH",
+        referenceId: project.id,
+        referenceType: "PROJECT",
+        createdBy: requesterId,
+        action: "PROJECT_UPDATED",
+        actionUrl: "/projects",
+      });
+
+      if (project.assignedTo && project.assignedTo !== requesterId) {
+        await NotificationService.createNotification({
+          userId: project.assignedTo,
+          title: "🗑️ Project Deleted",
+          message: `${deleterName} deleted project "${project.name}".`,
+          type: "PROJECT",
+          priority: "HIGH",
+          referenceId: project.id,
+          referenceType: "PROJECT",
+          createdBy: requesterId,
+          action: "PROJECT_UPDATED",
+          actionUrl: "/projects",
+        });
+      }
+    } catch (e) {
+      console.warn("Failed to send project deletion notification:", e);
+    }
+  }
+
   return res.status(204).send();
 }));
 

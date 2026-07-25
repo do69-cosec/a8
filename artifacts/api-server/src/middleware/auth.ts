@@ -119,6 +119,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "attendance.manage",
     "time.log",
     "time.view",
+    "users.view",
     "attachments.upload",
     "attachments.view",
     "projects.create",
@@ -169,6 +170,7 @@ export const requireAuth = asyncHandler(async (req: Request, res: Response, next
   const [user] = await db
     .select({
       isActive: usersTable.isActive,
+      systemRole: usersTable.systemRole,
     })
     .from(usersTable)
     .where(eq(usersTable.id, userId));
@@ -182,6 +184,7 @@ export const requireAuth = asyncHandler(async (req: Request, res: Response, next
   }
 
   (req as Request & { userId: string }).userId = userId;
+  (req as any).userSystemRole = user.systemRole;
   return next();
 });
 
@@ -209,7 +212,10 @@ export function requirePermission(permission: Permission) {
       return res.status(401).json({ error: "Your account is inactive or pending approval." });
     }
 
-    const role: UserRole = user.systemRole === "SUPER_ADMIN" ? "ADMIN" : "EMPLOYEE";
+    (req as any).userSystemRole = user.systemRole;
+
+    const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(user.systemRole ?? "");
+    const role: UserRole = isPrivileged ? "ADMIN" : "EMPLOYEE";
     const permissions = ROLE_PERMISSIONS[role] ?? [];
 
     if (!permissions.includes(permission)) {
@@ -261,11 +267,8 @@ export function requirePermission(permission: Permission) {
         "purchase_orders.delete": "purchaseOrders",
         "purchase_orders.view": "purchaseOrders",
         "users.manage": "team",
-        "users.view": "team",
         "settings.view": "settings",
         "settings.update": "settings",
-        "time.log": "time",
-        "time.view": "time",
         "attachments.upload": "attachments",
         "attachments.view": "attachments",
       };

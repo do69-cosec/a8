@@ -92,6 +92,15 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     fetchNotifications();
+    const interval = setInterval(fetchNotifications, 4000);
+
+    const handleUpdatedEvent = () => fetchNotifications();
+    window.addEventListener("agency_notifications_updated", handleUpdatedEvent);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("agency_notifications_updated", handleUpdatedEvent);
+    };
   }, [activeTab, priorityFilter, unreadOnly]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -107,6 +116,7 @@ export default function NotificationsPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       fetchNotifications();
+      window.dispatchEvent(new CustomEvent("agency_notifications_refresh"));
     } catch {
       toast.error("Failed to mark notification as read");
     }
@@ -121,6 +131,7 @@ export default function NotificationsPage() {
       });
       toast.success("All notifications marked as read");
       fetchNotifications();
+      window.dispatchEvent(new CustomEvent("agency_notifications_refresh"));
     } catch {
       toast.error("Failed to mark all as read");
     }
@@ -135,6 +146,7 @@ export default function NotificationsPage() {
       });
       toast.success("Notification deleted");
       fetchNotifications();
+      window.dispatchEvent(new CustomEvent("agency_notifications_refresh"));
     } catch {
       toast.error("Failed to delete notification");
     }
@@ -150,6 +162,7 @@ export default function NotificationsPage() {
       });
       toast.success("All notifications cleared");
       fetchNotifications();
+      window.dispatchEvent(new CustomEvent("agency_notifications_refresh"));
     } catch {
       toast.error("Failed to clear notifications");
     }
@@ -217,10 +230,13 @@ export default function NotificationsPage() {
   const handleItemNavigate = (item: NotificationItem) => {
     if (!item.isRead) markAsRead(item.id);
     const refType = (item.referenceType || item.type || "").toUpperCase();
-    if (refType.includes("TASK")) setLocation("/tasks");
-    else if (refType.includes("PROJECT")) setLocation("/projects");
-    else if (refType.includes("MEETING")) setLocation("/meetings");
-    else if (refType.includes("LEAVE")) setLocation("/leaves");
+    if (refType.includes("TASK")) setLocation(item.referenceId ? `/tasks?id=${item.referenceId}` : "/tasks");
+    else if (refType.includes("PROJECT")) setLocation(item.referenceId ? `/projects/${item.referenceId}` : "/projects");
+    else if (refType.includes("MEETING")) {
+      setLocation(item.referenceId ? `/meetings?id=${item.referenceId}` : "/meetings");
+      window.dispatchEvent(new CustomEvent("agency_meetings_updated"));
+    }
+    else if (refType.includes("LEAVE")) setLocation(item.referenceId ? `/leaves?id=${item.referenceId}` : "/leaves");
   };
 
   return (

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,20 +29,91 @@ export function NotificationsPopover() {
   const [open, setOpen] = useState(false);
   const [, setLocation] = useLocation();
 
+  const knownIdsRef = useRef<Set<string>>(new Set());
+  const isInitialFetchRef = useRef<boolean>(true);
+
+  const getActionLabel = (item: NotificationItem) => {
+    const refType = (item.referenceType || item.type || "").toUpperCase();
+    if (refType.includes("TASK")) return "View Task";
+    if (refType.includes("PROJECT")) return "View Project";
+    if (refType.includes("MEETING")) return "View Meeting";
+    if (refType.includes("LEAVE")) return "View Leave";
+    return "View";
+  };
+
+  const handleNotificationClick = (item: NotificationItem) => {
+    if (!item.isRead && !item.readAt) {
+      markAsRead(item.id);
+    }
+    setOpen(false);
+
+    const refType = (item.referenceType || item.type || "").toUpperCase();
+    if (refType.includes("TASK")) {
+      setLocation(item.referenceId ? `/tasks?id=${item.referenceId}` : "/tasks");
+    } else if (refType.includes("PROJECT")) {
+      setLocation(item.referenceId ? `/projects/${item.referenceId}` : "/projects");
+    } else if (refType.includes("MEETING")) {
+      setLocation(item.referenceId ? `/meetings?id=${item.referenceId}` : "/meetings");
+      window.dispatchEvent(new CustomEvent("agency_meetings_updated"));
+    } else if (refType.includes("LEAVE")) {
+      setLocation(item.referenceId ? `/leaves?id=${item.referenceId}` : "/leaves");
+    } else {
+      setLocation("/notifications");
+    }
+  };
+
   const fetchNotifications = async () => {
     const token = getToken();
     if (!token) return;
 
     try {
-      const res = await fetch("/api/notifications?limit=20", {
+      const res = await fetch("/api/notifications?limit=25", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
       if (!res.ok) return;
       const data = await res.json();
-      setNotifications(data.notifications || []);
-      setUnreadCount(data.unreadCount || 0);
+      const newItems: NotificationItem[] = data.notifications || [];
+      const newUnreadCount: number = data.unreadCount || 0;
+
+      if (isInitialFetchRef.current) {
+        // Track existing IDs so we don't spam popups on page mount
+        const initialSet = new Set<string>();
+        newItems.forEach((item) => initialSet.add(item.id));
+        knownIdsRef.current = initialSet;
+        isInitialFetchRef.current = false;
+      } else {
+        // Check for new unread notifications and trigger toast popups!
+        newItems.forEach((item) => {
+          const isUnread = !item.isRead && !item.readAt;
+          if (!knownIdsRef.current.has(item.id)) {
+            knownIdsRef.current.add(item.id);
+
+            if (isUnread) {
+              const actionLabel = getActionLabel(item);
+              toast(item.title, {
+                description: item.message,
+                duration: 6000,
+                action: {
+                  label: actionLabel,
+                  onClick: () => handleNotificationClick(item),
+                },
+              });
+            }
+          }
+        });
+      }
+
+      setNotifications(newItems);
+      setUnreadCount(newUnreadCount);
+
+      // Broadcast update event so Notification Center (/notifications) stays in sync without page refresh!
+      window.dispatchEvent(
+        new CustomEvent("agency_notifications_updated", {
+          detail: { notifications: newItems, unreadCount: newUnreadCount },
+        })
+      );
     } catch {
       // ignore transient errors
     }
@@ -50,8 +121,15 @@ export function NotificationsPopover() {
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 10000); // Poll every 10s
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchNotifications, 3500); // Fast 3.5s polling for snappy updates
+
+    const handleRefreshEvent = () => fetchNotifications();
+    window.addEventListener("agency_notifications_refresh", handleRefreshEvent);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("agency_notifications_refresh", handleRefreshEvent);
+    };
   }, []);
 
   const markAsRead = async (id: string, e?: React.MouseEvent) => {
@@ -100,26 +178,6 @@ export function NotificationsPopover() {
       fetchNotifications();
     } catch {
       toast.error("Failed to delete notification");
-    }
-  };
-
-  const handleNotificationClick = (item: NotificationItem) => {
-    if (!item.isRead && !item.readAt) {
-      markAsRead(item.id);
-    }
-    setOpen(false);
-
-    const refType = (item.referenceType || item.type || "").toUpperCase();
-    if (refType.includes("TASK")) {
-      setLocation("/tasks");
-    } else if (refType.includes("PROJECT")) {
-      setLocation("/projects");
-    } else if (refType.includes("MEETING")) {
-      setLocation("/meetings");
-    } else if (refType.includes("LEAVE")) {
-      setLocation("/leaves");
-    } else {
-      setLocation("/notifications");
     }
   };
 

@@ -19,6 +19,41 @@ export interface CreateNotificationParams {
 
 export class NotificationService {
   /**
+   * Get user IDs of all active Admins and Managers
+   */
+  static async getAdminAndManagerUserIds(): Promise<string[]> {
+    try {
+      const adminUsers = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            sql`(${users.isActive} IS TRUE OR ${users.isActive} IS NULL)`,
+            sql`(${users.systemRole} IN ('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ACCOUNT_MANAGER') OR ${users.role} IN ('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ACCOUNT_MANAGER'))`
+          )
+        );
+      return adminUsers.map((u) => u.id);
+    } catch (err) {
+      console.error("[NotificationService] Error getting admin/manager user IDs:", err);
+      return [];
+    }
+  }
+
+  /**
+   * Send notification to all active Admins and Managers
+   */
+  static async notifyAdminsAndManagers(
+    params: Omit<CreateNotificationParams, "userId">,
+    excludeUserId?: string | null
+  ) {
+    const adminIds = await this.getAdminAndManagerUserIds();
+    const targetIds = excludeUserId
+      ? adminIds.filter((id) => id !== excludeUserId)
+      : adminIds;
+    return await this.createNotificationsForUsers(targetIds, params);
+  }
+
+  /**
    * Create a single notification for a user
    */
   static async createNotification(params: CreateNotificationParams) {

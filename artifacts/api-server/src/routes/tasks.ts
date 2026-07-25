@@ -110,18 +110,38 @@ router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res
 
   const [row] = await db.insert(tasksTable).values({ ...sanitized, createdBy: requesterId }).returning();
 
-  // Send Notification if assigned to an employee
-  if (row.assigneeId && row.assigneeId !== requesterId) {
-    await NotificationService.createNotification({
-      userId: row.assigneeId,
-      title: "📋 New Task Assigned",
-      message: `You have been assigned task "${row.title}"`,
-      type: "TASK",
-      priority: (row.priority as any) || "MEDIUM",
-      referenceId: row.id,
-      referenceType: "TASK",
-      createdBy: requesterId,
-    });
+  // Send Notification
+  try {
+    if (requesterRole === "EMPLOYEE") {
+      const [emp] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, requesterId));
+      const empName = emp?.name || "An employee";
+      await NotificationService.notifyAdminsAndManagers({
+        title: "📋 Task Approval Requested",
+        message: `${empName} requested approval for task "${row.title}"`,
+        type: "TASK",
+        priority: "HIGH",
+        referenceId: row.id,
+        referenceType: "TASK",
+        createdBy: requesterId,
+        action: "Review Task",
+        actionUrl: "/tasks",
+      }, requesterId);
+    } else if (row.assigneeId && row.assigneeId !== requesterId) {
+      await NotificationService.createNotification({
+        userId: row.assigneeId,
+        title: "📋 New Task Assigned",
+        message: `You have been assigned task "${row.title}"`,
+        type: "TASK",
+        priority: (row.priority as any) || "MEDIUM",
+        referenceId: row.id,
+        referenceType: "TASK",
+        createdBy: requesterId,
+        action: "View Task",
+        actionUrl: "/tasks",
+      });
+    }
+  } catch (err) {
+    console.error("Error sending task creation notification:", err);
   }
 
   return res.status(201).json(row);
@@ -236,6 +256,9 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
 
   // Process task notifications
   try {
+    const [emp] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, requesterId));
+    const empName = emp?.name || "An employee";
+
     // 1. Assignee changed
     if (row.assigneeId && row.assigneeId !== task.assigneeId && row.assigneeId !== requesterId) {
       await NotificationService.createNotification({
@@ -247,6 +270,8 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
         referenceId: row.id,
         referenceType: "TASK",
         createdBy: requesterId,
+        action: "View Task",
+        actionUrl: "/tasks",
       });
     }
 
@@ -262,35 +287,96 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
           referenceId: row.id,
           referenceType: "TASK",
           createdBy: requesterId,
+          action: "View Task",
+          actionUrl: "/tasks",
         });
       } else if (sanitized.approvalStatus === "REJECTED" && task.requestedBy !== requesterId) {
         await NotificationService.createNotification({
           userId: task.requestedBy,
           title: "❌ Task Request Rejected",
-          message: `Your requested task "${row.title}" was rejected`,
+          message: `Your requested task "${row.title}" was rejected${sanitized.rejectionReason ? `. Reason: ${sanitized.rejectionReason}` : ""}`,
           type: "TASK",
           priority: "HIGH",
           referenceId: row.id,
           referenceType: "TASK",
           createdBy: requesterId,
+          action: "View Task",
+          actionUrl: "/tasks",
         });
       }
     }
 
-    // 3. Status changed to DONE/COMPLETED
-    if ((row.status === "DONE" || row.status === "COMPLETED") && task.status !== row.status) {
-      const notifyTarget = task.requestedBy || task.createdBy;
-      if (notifyTarget && notifyTarget !== requesterId) {
-        await NotificationService.createNotification({
-          userId: notifyTarget,
+    // 3. Status changed
+    if (sanitized.status && sanitized.status !== task.status) {
+      if (sanitized.status === "IN_REVIEW") {
+        // Task submitted for review -> Notify Admins/Managers and creator
+        await NotificationService.notifyAdminsAndManagers({
+          title: "⏳ Task Submitted for Review",
+          message: `${empName} submitted task "${row.title}" for review`,
+          type: "TASK",
+          priority: "HIGH",
+          referenceId: row.id,
+          referenceType: "TASK",
+          createdBy: requesterId,
+          action: "Review Task",
+          actionUrl: "/tasks",
+        }, requesterId);
+
+        if (task.createdBy && task.createdBy !== requesterId) {
+          await NotificationService.createNotification({
+            userId: task.createdBy,
+            title: "⏳ Task Submitted for Review",
+            message: `${empName} submitted task "${row.title}" for review`,
+            type: "TASK",
+            priority: "HIGH",
+            referenceId: row.id,
+            referenceType: "TASK",
+            createdBy: requesterId,
+            action: "Review Task",
+            actionUrl: "/tasks",
+          });
+        }
+      } else if (sanitized.status === "DONE" || sanitized.status === "COMPLETED") {
+        // Task completed -> Notify Admins/Managers and creator
+        await NotificationService.notifyAdminsAndManagers({
           title: "🎉 Task Completed",
-          message: `Task "${row.title}" has been completed`,
+          message: `${empName} completed task "${row.title}"`,
           type: "TASK",
           priority: "MEDIUM",
           referenceId: row.id,
           referenceType: "TASK",
           createdBy: requesterId,
-        });
+          action: "View Task",
+          actionUrl: "/tasks",
+        }, requesterId);
+
+        if (task.createdBy && task.createdBy !== requesterId) {
+          await NotificationService.createNotification({
+            userId: task.createdBy,
+            title: "🎉 Task Completed",
+            message: `${empName} completed task "${row.title}"`,
+            type: "TASK",
+            priority: "MEDIUM",
+            referenceId: row.id,
+            referenceType: "TASK",
+            createdBy: requesterId,
+            action: "View Task",
+            actionUrl: "/tasks",
+          });
+        }
+      } else if (requesterRole === "EMPLOYEE") {
+        // Employee updated status to something else (e.g., IN_PROGRESS, BLOCKED)
+        await NotificationService.notifyAdminsAndManagers({
+          title: "📝 Task Status Updated",
+          message: `${empName} updated status of task "${row.title}" to ${sanitized.status}`,
+          type: "TASK",
+          priority: "LOW",
+          referenceId: row.id,
+          referenceType: "TASK",
+          createdBy: requesterId,
+          action: "View Task",
+          actionUrl: "/tasks",
+        }, requesterId);
       }
     }
 
@@ -305,6 +391,8 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
         referenceId: row.id,
         referenceType: "TASK",
         createdBy: requesterId,
+        action: "View Task",
+        actionUrl: "/tasks",
       });
     }
 
@@ -319,6 +407,8 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
         referenceId: row.id,
         referenceType: "TASK",
         createdBy: requesterId,
+        action: "View Task",
+        actionUrl: "/tasks",
       });
     }
   } catch (err) {
