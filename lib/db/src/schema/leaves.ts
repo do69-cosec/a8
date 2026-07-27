@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, pgEnum, index } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -30,7 +30,10 @@ export const leaveRequestsTable = pgTable("leave_requests", {
     onDelete: "set null",
   }),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("leave_requests_user_id_idx").on(table.userId),
+  index("leave_requests_status_idx").on(table.status),
+]);
 
 export const insertLeaveRequestSchema = createInsertSchema(leaveRequestsTable).omit({ id: true, createdAt: true });
 export type InsertLeaveRequest = z.infer<typeof insertLeaveRequestSchema>;

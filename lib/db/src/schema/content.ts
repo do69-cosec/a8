@@ -1,7 +1,8 @@
-import { pgTable, text, timestamp, json } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, json, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { clientsTable } from "./clients";
+import { usersTable } from "./users";
 
 export const contentPostsTable = pgTable("content_posts", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -24,12 +25,16 @@ export const contentPostsTable = pgTable("content_posts", {
   comments: json("comments").$type<{ id: string; userId: string | null; comment: string; createdAt: string }[]>(),
   title: text("title"),
   approvalStatus: text("approval_status").default("PENDING"),
-  approvedBy: text("approved_by"),
+  approvedBy: text("approved_by").references(() => usersTable.id, { onDelete: "set null" }),
   approvedAt: timestamp("approved_at"),
   rejectionNote: text("rejection_note"),
   mediaUrls: json("media_urls").$type<string[]>(),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("content_posts_client_id_idx").on(table.clientId),
+  index("content_posts_status_idx").on(table.status),
+  index("content_posts_scheduled_at_idx").on(table.scheduledAt),
+]);
 
 export const insertContentPostSchema = createInsertSchema(contentPostsTable).omit({ id: true, createdAt: true });
 export type InsertContentPost = z.infer<typeof insertContentPostSchema>;
@@ -44,6 +49,7 @@ export const clientCalendarSharesTable = pgTable("client_calendar_shares", {
   label: text("label"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   expiresAt: timestamp("expires_at"),
+  isRevoked: text("is_revoked").default("false"),
 });
 
 export const insertClientCalendarShareSchema = createInsertSchema(clientCalendarSharesTable).omit({ id: true, createdAt: true });

@@ -1,4 +1,4 @@
-import { pgTable, text, real, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, real, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { clientsTable } from "./clients";
@@ -22,7 +22,10 @@ export const proposalsTable = pgTable("proposals", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("proposals_client_id_idx").on(table.clientId),
+  index("proposals_status_idx").on(table.status),
+]);
 
 export const proposalItemsTable = pgTable("proposal_items", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -38,7 +41,9 @@ export const proposalItemsTable = pgTable("proposal_items", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("proposal_items_proposal_id_idx").on(table.proposalId),
+]);
 
 export const insertProposalSchema = createInsertSchema(proposalsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertProposalItemSchema = createInsertSchema(proposalItemsTable).omit({ id: true, createdAt: true, updatedAt: true });

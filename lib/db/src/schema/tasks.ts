@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { projectsTable } from "./projects";
@@ -29,7 +29,13 @@ export const tasksTable = pgTable("tasks", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("tasks_project_id_idx").on(table.projectId),
+  index("tasks_assignee_id_idx").on(table.assigneeId),
+  index("tasks_status_idx").on(table.status),
+  index("tasks_due_date_idx").on(table.dueDate),
+  index("tasks_parent_id_idx").on(table.parentId),
+]);
 
 export const insertTaskSchema = createInsertSchema(tasksTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertTask = z.infer<typeof insertTaskSchema>;

@@ -49,11 +49,20 @@ const authLimiter = rateLimit({
   validate: { trustProxy: false },
 });
 
+const publicLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests, please try again later." },
+  validate: { trustProxy: false },
+});
+
 app.get(["/healthz", "/health"], (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.use("/public", publicRouter);
+app.use("/public", publicLimiter, publicRouter);
 app.use("/api/auth", authLimiter);
 app.use("/api", router);
 

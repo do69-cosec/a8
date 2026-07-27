@@ -1,4 +1,4 @@
-import { pgTable, text, real, json, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, real, json, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { clientsTable } from "./clients";
@@ -31,7 +31,11 @@ export const purchaseOrdersTable = pgTable("purchase_orders", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("purchase_orders_client_id_idx").on(table.clientId),
+  index("purchase_orders_vendor_id_idx").on(table.vendorId),
+  index("purchase_orders_status_idx").on(table.status),
+]);
 
 export const purchaseOrderItemsTable = pgTable("purchase_order_items", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -48,7 +52,9 @@ export const purchaseOrderItemsTable = pgTable("purchase_order_items", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("purchase_order_items_po_id_idx").on(table.purchaseOrderId),
+]);
 
 export const insertPurchaseOrderSchema = createInsertSchema(purchaseOrdersTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertPurchaseOrderItemSchema = createInsertSchema(purchaseOrderItemsTable).omit({ id: true, createdAt: true, updatedAt: true });

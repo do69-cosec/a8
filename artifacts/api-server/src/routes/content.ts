@@ -119,15 +119,45 @@ router.post("/shares", requirePermission("content.create"), asyncHandler(async (
   });
 
   const { randomUUID } = await import("crypto");
+
+  // Check if an existing share record exists for this client
+  const [existingShare] = await db
+    .select()
+    .from(clientCalendarSharesTable)
+    .where(eq(clientCalendarSharesTable.clientId, sanitized.clientId))
+    .limit(1);
+
+  if (existingShare) {
+    // Reuse existing record, update with new token, label, expiry and unrevoke
+    const newShareToken = randomUUID();
+    const [updatedShare] = await db
+      .update(clientCalendarSharesTable)
+      .set({
+        shareToken: newShareToken,
+        label: sanitized.label ?? existingShare.label ?? null,
+        expiresAt: sanitized.expiresAt ?? null,
+        isRevoked: "false",
+        createdAt: new Date(),
+      })
+      .where(eq(clientCalendarSharesTable.id, existingShare.id))
+      .returning();
+
+    return res.status(200).json(updatedShare);
+  }
+
+  // First time creation if no share link exists for this client
+  const shareId = randomUUID();
   const shareToken = randomUUID();
 
   const [share] = await db
     .insert(clientCalendarSharesTable)
     .values({
+      id: shareId,
       clientId: sanitized.clientId,
       shareToken,
       label: sanitized.label ?? null,
       expiresAt: sanitized.expiresAt ?? null,
+      isRevoked: "false",
     })
     .returning();
 
@@ -141,6 +171,49 @@ router.get("/shares", requirePermission("content.view"), asyncHandler(async (req
     .from(clientCalendarSharesTable)
     .where(clientId ? eq(clientCalendarSharesTable.clientId, clientId as string) : undefined);
   return res.json(shares);
+}));
+
+router.post("/shares/:id/regenerate", requirePermission("content.create"), asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { randomUUID } = await import("crypto");
+  const newShareToken = randomUUID();
+
+  const [updated] = await db
+    .update(clientCalendarSharesTable)
+    .set({
+      shareToken: newShareToken,
+      isRevoked: "false",
+    })
+    .where(eq(clientCalendarSharesTable.id, id))
+    .returning();
+
+  if (!updated) throw createError("Share link not found", 404);
+  return res.json(updated);
+}));
+
+router.patch("/shares/:id", requirePermission("content.edit"), asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { label, expiresAt, isRevoked } = req.body;
+
+  const updateData: any = {};
+  if (label !== undefined) updateData.label = label;
+  if (expiresAt !== undefined) updateData.expiresAt = expiresAt ? new Date(expiresAt) : null;
+  if (isRevoked !== undefined) updateData.isRevoked = String(isRevoked);
+
+  const [updated] = await db
+    .update(clientCalendarSharesTable)
+    .set(updateData)
+    .where(eq(clientCalendarSharesTable.id, id))
+    .returning();
+
+  if (!updated) throw createError("Share link not found", 404);
+  return res.json(updated);
+}));
+
+router.delete("/shares/:id", requirePermission("content.delete"), asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  await db.delete(clientCalendarSharesTable).where(eq(clientCalendarSharesTable.id, id));
+  return res.status(204).send();
 }));
 
 export default router;

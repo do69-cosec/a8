@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, index } from "drizzle-orm/pg-core";
 import { clientsTable } from "./clients";
 
 export const activityLogsTable = pgTable("activity_logs", {
@@ -9,6 +9,8 @@ export const activityLogsTable = pgTable("activity_logs", {
   description: text("description"),
   metadata: text("metadata"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("activity_logs_client_id_idx").on(table.clientId),
+]);
 
 export type ActivityLog = typeof activityLogsTable.$inferSelect;

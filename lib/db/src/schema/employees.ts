@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, real, date } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, real, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -19,7 +19,10 @@ export const employeesTable = pgTable("employees", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("employees_user_id_idx").on(table.userId),
+  index("employees_manager_id_idx").on(table.managerId),
+]);
 
 export const insertEmployeeSchema = createInsertSchema(employeesTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertEmployee = z.infer<typeof insertEmployeeSchema>;

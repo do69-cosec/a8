@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -25,6 +25,7 @@ export const clientsTable = pgTable("clients", {
   cmsPreference: text("cms_preference"),
   budgetRange: text("budget_range"),
   logoUrl: text("logo_url"),
+  onboardingDate: text("onboarding_date"),
   
   // Audit fields
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -32,7 +33,10 @@ export const clientsTable = pgTable("clients", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("clients_company_name_idx").on(table.companyName),
+  index("clients_category_idx").on(table.category),
+]);
 
 export const insertClientSchema = createInsertSchema(clientsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertClient = z.infer<typeof insertClientSchema>;

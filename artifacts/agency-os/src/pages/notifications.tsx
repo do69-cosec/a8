@@ -237,6 +237,7 @@ export default function NotificationsPage() {
       window.dispatchEvent(new CustomEvent("agency_meetings_updated"));
     }
     else if (refType.includes("LEAVE")) setLocation(item.referenceId ? `/leaves?id=${item.referenceId}` : "/leaves");
+    else if (refType.includes("CONTENT")) setLocation(item.referenceId ? `/content?postId=${item.referenceId}` : "/content");
   };
 
   return (

@@ -1,4 +1,4 @@
-import { pgTable, text, real, json, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, real, json, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { clientsTable } from "./clients";
@@ -66,7 +66,11 @@ export const invoicesTable = pgTable("invoices", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("invoices_client_id_idx").on(table.clientId),
+  index("invoices_status_idx").on(table.status),
+  index("invoices_number_idx").on(table.number),
+]);
 
 export const invoiceItemsTable = pgTable("invoice_items", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -83,7 +87,9 @@ export const invoiceItemsTable = pgTable("invoice_items", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("invoice_items_invoice_id_idx").on(table.invoiceId),
+]);
 
 export const insertInvoiceSchema = createInsertSchema(invoicesTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertInvoiceItemSchema = createInsertSchema(invoiceItemsTable).omit({ id: true, createdAt: true, updatedAt: true });

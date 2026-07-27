@@ -274,47 +274,41 @@ async function checkDatabaseConnection(): Promise<boolean> {
 
 // Establish real or mock pool
 const poolConnectionString = databaseUrl || "postgresql://localhost:5432/agency_os";
-const pool = new Pool({ 
+
+const isSslRequired = process.env.DB_SSL === "true" ||
+                      process.env.DATABASE_URL?.includes("sslmode=require") || 
+                      process.env.PGSSLMODE === "require" ||
+                      (process.env.NODE_ENV === "production" && !process.env.DATABASE_URL?.includes("localhost") && !process.env.DATABASE_URL?.includes("127.0.0.1"));
+
+const sslRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED === "true";
+
+const poolConfig: pg.PoolConfig = { 
   connectionString: poolConnectionString,
   connectionTimeoutMillis: 15000,
-});
+  max: parseInt(process.env.DB_POOL_MAX || "20", 10),
+  idleTimeoutMillis: 30000,
+};
+
+if (isSslRequired) {
+  poolConfig.ssl = { rejectUnauthorized: sslRejectUnauthorized };
+}
+
+const pool = new Pool(poolConfig);
 
 pool.on("error", (err) => {
   console.warn("[AI Studio] Suppressed pg pool background error:", err?.message || err);
 });
 
 let activePoolInstance: any = null;
-let migrationDone = false;
-
-async function ensureSchemaMigrations(p: any) {
-  if (migrationDone) return;
-  migrationDone = true;
-  try {
-    await p.query(`
-      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "assigned_to" text REFERENCES "users"("id") ON DELETE SET NULL;
-      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "assignment_status" text;
-      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "assignment_description" text;
-      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "rejection_reason" text;
-      ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "assignment_action_at" timestamp;
-    `);
-    console.log("[AI Studio] Projects schema migration checked.");
-  } catch (err: any) {
-    console.warn("[AI Studio] Schema migration check warning:", err?.message || err);
-  }
-}
 
 async function getActivePool() {
   if (activePoolInstance) {
-    if (activePoolInstance === pool) {
-      ensureSchemaMigrations(pool).catch(() => {});
-    }
     return activePoolInstance;
   }
 
   const connected = await checkDatabaseConnection();
   if (connected) {
     activePoolInstance = pool;
-    ensureSchemaMigrations(pool).catch(() => {});
   } else {
     activePoolInstance = new AlaSqlPool();
     loadDatabase();

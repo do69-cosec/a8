@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, index } from "drizzle-orm/pg-core";
 import { leadsTable } from "./leads";
 
 export const leadContactsTable = pgTable("lead_contacts", {
@@ -8,6 +8,8 @@ export const leadContactsTable = pgTable("lead_contacts", {
   subject: text("subject").notNull(),
   body: text("body"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("lead_contacts_lead_id_idx").on(table.leadId),
+]);
 
 export type LeadContact = typeof leadContactsTable.$inferSelect;

@@ -1,4 +1,4 @@
-import { pgTable, text, real, json, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, real, json, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { clientsTable } from "./clients";
@@ -59,7 +59,11 @@ export const quotationsTable = pgTable("quotations", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("quotations_client_id_idx").on(table.clientId),
+  index("quotations_status_idx").on(table.status),
+  index("quotations_number_idx").on(table.number),
+]);
 
 export const quotationItemsTable = pgTable("quotation_items", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -77,7 +81,9 @@ export const quotationItemsTable = pgTable("quotation_items", {
   createdBy: text("created_by"),
   updatedBy: text("updated_by"),
   deletedAt: timestamp("deleted_at"),
-});
+}, (table) => [
+  index("quotation_items_quotation_id_idx").on(table.quotationId),
+]);
 
 export const insertQuotationSchema = createInsertSchema(quotationsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertQuotationItemSchema = createInsertSchema(quotationItemsTable).omit({ id: true, createdAt: true, updatedAt: true });

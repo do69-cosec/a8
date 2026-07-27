@@ -375,6 +375,14 @@
     pointer-events: none;
   }
 
+  /* Code block and pre container overflow & line wrapping safety */
+  pre, code, kbd, samp {
+    max-width: 100%;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow-x: auto;
+  }
+
   /* .no-default-hover-elevate/no-default-active-elevate is an escape hatch so consumers of
    * buttons/badges can remove the automatic brightness adjustment on interactions
    * and program their own. */

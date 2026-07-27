@@ -20,6 +20,9 @@ export * from "./employees";
 export * from "./comments";
 export * from "./notifications";
 export * from "./meetings";
+export * from "./fileAttachments";
+export * from "./leaveBalances";
+export * from "./timeEntries";
 
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
@@ -45,3 +48,6 @@ export { employeesTable as employees } from "./employees";
 export { commentsTable as comments } from "./comments";
 export { notificationsTable as notifications } from "./notifications";
 export { meetingsTable as meetings, meetingAttendeesTable as meetingAttendees } from "./meetings";
+export { fileAttachmentsTable as fileAttachments } from "./fileAttachments";
+export { leaveBalancesTable as leaveBalances } from "./leaveBalances";
+export { timeEntriesTable as timeEntries } from "./timeEntries";

@@ -38,6 +38,7 @@ export function NotificationsPopover() {
     if (refType.includes("PROJECT")) return "View Project";
     if (refType.includes("MEETING")) return "View Meeting";
     if (refType.includes("LEAVE")) return "View Leave";
+    if (refType.includes("CONTENT")) return "View Content";
     return "View";
   };
 
@@ -57,6 +58,8 @@ export function NotificationsPopover() {
       window.dispatchEvent(new CustomEvent("agency_meetings_updated"));
     } else if (refType.includes("LEAVE")) {
       setLocation(item.referenceId ? `/leaves?id=${item.referenceId}` : "/leaves");
+    } else if (refType.includes("CONTENT")) {
+      setLocation(item.referenceId ? `/content?postId=${item.referenceId}` : "/content");
     } else {
       setLocation("/notifications");
     }
