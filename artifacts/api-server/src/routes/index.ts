@@ -25,6 +25,7 @@ import attachmentsRouter from "./attachments";
 import aiRouter from "./ai";
 import meetingsRouter from "./meetings";
 import notificationsRouter from "./notifications";
+import employeesRouter from "./employees";
 import { requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
@@ -58,5 +59,6 @@ router.use("/attachments", attachmentsRouter);
 router.use("/ai", aiRouter);
 router.use("/meetings", meetingsRouter);
 router.use("/notifications", notificationsRouter);
+router.use("/employees", employeesRouter);
 
 export default router;

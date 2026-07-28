@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import helmet from "helmet";
 import pinoHttp from "pino-http";
 import path from "path";
 import fs from "fs";
@@ -12,6 +13,13 @@ import { errorHandler } from "./middleware/errorHandler";
 const app: Express = express();
 
 app.set("trust proxy", 1);
+
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+  })
+);
 
 app.use(
   pinoHttp({
@@ -32,7 +40,43 @@ app.use(
     },
   }),
 );
-app.use(cors());
+
+// Unrestricted Health Checks for Orchestrators & Monitoring
+app.get(["/healthz", "/health", "/api/health", "/api/healthz"], (_req, res) => {
+  res.json({ status: "ok" });
+});
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.length > 0 && allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    if (
+      process.env.NODE_ENV !== "production" ||
+      origin.includes("localhost") ||
+      origin.includes("127.0.0.1") ||
+      origin.includes("run.app") ||
+      origin.includes("replit.dev") ||
+      origin.includes("replit.app")
+    ) {
+      return callback(null, true);
+    }
+    if (allowedOrigins.length === 0) {
+      return callback(null, true);
+    }
+    return callback(new Error("CORS policy error: Origin not allowed"), false);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
+};
+
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -40,31 +84,38 @@ const uploadsDir = path.resolve(process.cwd(), "uploads");
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 app.use("/api/uploads", express.static(uploadsDir));
 
+const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS || "900000", 10);
+
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
+  windowMs: rateLimitWindowMs,
+  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || "25", 10),
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests, please try again later." },
+  message: { error: "Too many authentication requests, please try again later." },
+  validate: { trustProxy: false },
+});
+
+const apiLimiter = rateLimit({
+  windowMs: rateLimitWindowMs,
+  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || "2000", 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many API requests, please try again later." },
   validate: { trustProxy: false },
 });
 
 const publicLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
+  windowMs: rateLimitWindowMs,
+  max: parseInt(process.env.PUBLIC_RATE_LIMIT_MAX || "300", 10),
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests, please try again later." },
+  message: { error: "Too many public requests, please try again later." },
   validate: { trustProxy: false },
-});
-
-app.get(["/healthz", "/health"], (_req, res) => {
-  res.json({ status: "ok" });
 });
 
 app.use("/public", publicLimiter, publicRouter);
 app.use("/api/auth", authLimiter);
-app.use("/api", router);
+app.use("/api", apiLimiter, router);
 
 const getPublicDir = () => {
   const possiblePaths = [

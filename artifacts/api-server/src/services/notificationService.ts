@@ -1,6 +1,7 @@
 import { db } from "@workspace/db";
 import { notifications, users } from "@workspace/db/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
+import { logger } from "../lib/logger";
 
 export interface CreateNotificationParams {
   userId: string;
@@ -34,7 +35,7 @@ export class NotificationService {
         );
       return adminUsers.map((u) => u.id);
     } catch (err) {
-      console.error("[NotificationService] Error getting admin/manager user IDs:", err);
+      logger.error({ err }, "[NotificationService] Error getting admin/manager user IDs");
       return [];
     }
   }
@@ -99,7 +100,7 @@ export class NotificationService {
 
       return notification;
     } catch (err) {
-      console.error("[NotificationService] Error creating notification:", err);
+      logger.error({ err }, "[NotificationService] Error creating notification");
       return null;
     }
   }
@@ -179,7 +180,7 @@ export class NotificationService {
         createdBy,
       });
     } catch (err) {
-      console.error("[NotificationService] Error broadcasting notifications:", err);
+      logger.error({ err }, "[NotificationService] Error broadcasting notifications");
       return [];
     }
   }

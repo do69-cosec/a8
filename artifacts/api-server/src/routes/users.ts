@@ -7,6 +7,7 @@ import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { sanitizeAndValidate } from "../lib/validation";
 import { requirePermission } from "../middleware/auth";
+import { syncUserEmployeeAndRole } from "../services/userService";
 
 const router = Router();
 
@@ -66,6 +67,8 @@ router.post("/", requirePermission("users.manage"), asyncHandler(async (req, res
     })
     .returning(USER_SAFE_COLS);
 
+  await syncUserEmployeeAndRole(row);
+
   return res.status(201).json(parseModules(row));
 }));
 
@@ -101,6 +104,9 @@ router.patch("/:id", requirePermission("users.manage"), asyncHandler(async (req,
     .returning(USER_SAFE_COLS);
 
   if (!row) throw createError("User not found", 404);
+
+  await syncUserEmployeeAndRole(row);
+
   return res.json(parseModules(row));
 }));
 

@@ -24,7 +24,7 @@ export function errorHandler(
   const status = err.statusCode ?? 500;
 
   if (status >= 500) {
-    logger.error({ err, method: req.method, url: req.url }, "Unhandled error");
+    logger.error({ err, cause: (err as any).cause, stack: err.stack, method: req.method, url: req.url }, "Unhandled error");
   } else {
     logger.warn({ message: err.message, method: req.method, url: req.url }, "Client error");
   }

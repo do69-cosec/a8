@@ -14,7 +14,25 @@ function getSecret(): string {
   );
 }
 
-const EXPIRY_SECONDS = 60 * 60 * 24 * 7; // 7 days
+function parseExpirySeconds(): number {
+  const envVal = process.env.JWT_EXPIRES_IN || "8h";
+  if (/^\d+$/.test(envVal)) {
+    return parseInt(envVal, 10);
+  }
+  if (envVal.endsWith("h")) {
+    return parseInt(envVal, 10) * 3600;
+  }
+  if (envVal.endsWith("d")) {
+    return parseInt(envVal, 10) * 86400;
+  }
+  if (envVal.endsWith("m")) {
+    return parseInt(envVal, 10) * 60;
+  }
+  if (envVal.endsWith("s")) {
+    return parseInt(envVal, 10);
+  }
+  return 8 * 3600; // default 8 hours
+}
 
 function base64url(input: string): string {
   return Buffer.from(input).toString("base64url");
@@ -34,8 +52,9 @@ export function signToken(userId: string): string {
   const secret = getSecret();
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const now = Math.floor(Date.now() / 1000);
+  const expirySeconds = parseExpirySeconds();
   const payload = base64url(
-    JSON.stringify({ sub: userId, iat: now, exp: now + EXPIRY_SECONDS })
+    JSON.stringify({ sub: userId, iat: now, exp: now + expirySeconds })
   );
   const signature = createHmac("sha256", secret)
     .update(`${header}.${payload}`)

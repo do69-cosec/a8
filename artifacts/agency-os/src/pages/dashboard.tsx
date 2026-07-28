@@ -414,13 +414,13 @@ export default function DashboardPage() {
             <div className="space-y-1.5">
               <div className="flex justify-between items-center text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <span>Invoices</span>
-                <span className="text-foreground font-extrabold">{Object.values(stats.invoiceAnalytics ?? {}).reduce((a, b) => a + b, 0)} total</span>
+                <span className="text-foreground font-extrabold">{stats.invoiceAnalytics?.total ?? 0} total</span>
               </div>
               <div className="flex h-2.5 rounded-full overflow-hidden bg-muted">
-                <div style={{ width: `${((stats.invoiceAnalytics?.paid ?? 0) / (Object.values(stats.invoiceAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-emerald-500" title="Paid" />
-                <div style={{ width: `${((stats.invoiceAnalytics?.sent ?? 0) / (Object.values(stats.invoiceAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-blue-500" title="Sent" />
-                <div style={{ width: `${((stats.invoiceAnalytics?.overdue ?? 0) / (Object.values(stats.invoiceAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-rose-500" title="Overdue" />
-                <div style={{ width: `${((stats.invoiceAnalytics?.draft ?? 0) / (Object.values(stats.invoiceAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-slate-400" title="Draft" />
+                <div style={{ width: `${((stats.invoiceAnalytics?.paid ?? 0) / (stats.invoiceAnalytics?.total || 1)) * 100}%` }} className="bg-emerald-500" title="Paid" />
+                <div style={{ width: `${((stats.invoiceAnalytics?.sent ?? 0) / (stats.invoiceAnalytics?.total || 1)) * 100}%` }} className="bg-blue-500" title="Sent" />
+                <div style={{ width: `${((stats.invoiceAnalytics?.overdue ?? 0) / (stats.invoiceAnalytics?.total || 1)) * 100}%` }} className="bg-rose-500" title="Overdue" />
+                <div style={{ width: `${((stats.invoiceAnalytics?.draft ?? 0) / (stats.invoiceAnalytics?.total || 1)) * 100}%` }} className="bg-slate-400" title="Draft" />
               </div>
               <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground pt-0.5">
                 <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Paid: {stats.invoiceAnalytics?.paid ?? 0}</span>
@@ -434,13 +434,13 @@ export default function DashboardPage() {
             <div className="space-y-1.5 pt-2 border-t border-border/40">
               <div className="flex justify-between items-center text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <span>Quotations</span>
-                <span className="text-foreground font-extrabold">{Object.values(stats.quotationAnalytics ?? {}).reduce((a, b) => a + b, 0)} total</span>
+                <span className="text-foreground font-extrabold">{stats.quotationAnalytics?.total ?? 0} total</span>
               </div>
               <div className="flex h-2.5 rounded-full overflow-hidden bg-muted">
-                <div style={{ width: `${((stats.quotationAnalytics?.accepted ?? 0) / (Object.values(stats.quotationAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-emerald-500" title="Accepted" />
-                <div style={{ width: `${((stats.quotationAnalytics?.sent ?? 0) / (Object.values(stats.quotationAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-indigo-500" title="Sent" />
-                <div style={{ width: `${((stats.quotationAnalytics?.draft ?? 0) / (Object.values(stats.quotationAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-slate-400" title="Draft" />
-                <div style={{ width: `${((stats.quotationAnalytics?.rejected ?? 0) / (Object.values(stats.quotationAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-rose-500" title="Rejected" />
+                <div style={{ width: `${((stats.quotationAnalytics?.accepted ?? 0) / (stats.quotationAnalytics?.total || 1)) * 100}%` }} className="bg-emerald-500" title="Accepted" />
+                <div style={{ width: `${((stats.quotationAnalytics?.sent ?? 0) / (stats.quotationAnalytics?.total || 1)) * 100}%` }} className="bg-indigo-500" title="Sent" />
+                <div style={{ width: `${((stats.quotationAnalytics?.draft ?? 0) / (stats.quotationAnalytics?.total || 1)) * 100}%` }} className="bg-slate-400" title="Draft" />
+                <div style={{ width: `${((stats.quotationAnalytics?.rejected ?? 0) / (stats.quotationAnalytics?.total || 1)) * 100}%` }} className="bg-rose-500" title="Rejected" />
               </div>
               <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground pt-0.5">
                 <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Accepted: {stats.quotationAnalytics?.accepted ?? 0}</span>
@@ -454,13 +454,13 @@ export default function DashboardPage() {
             <div className="space-y-1.5 pt-2 border-t border-border/40">
               <div className="flex justify-between items-center text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <span>Purchase Orders</span>
-                <span className="text-foreground font-extrabold">{Object.values(stats.purchaseOrderAnalytics ?? {}).reduce((a, b) => a + b, 0)} total</span>
+                <span className="text-foreground font-extrabold">{stats.purchaseOrderAnalytics?.total ?? 0} total</span>
               </div>
               <div className="flex h-2.5 rounded-full overflow-hidden bg-muted">
-                <div style={{ width: `${((stats.purchaseOrderAnalytics?.completed ?? 0) / (Object.values(stats.purchaseOrderAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-emerald-500" title="Completed" />
-                <div style={{ width: `${((stats.purchaseOrderAnalytics?.approved ?? 0) / (Object.values(stats.purchaseOrderAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-amber-500" title="Approved" />
-                <div style={{ width: `${((stats.purchaseOrderAnalytics?.ordered ?? 0) / (Object.values(stats.purchaseOrderAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-violet-500" title="Ordered" />
-                <div style={{ width: `${((stats.purchaseOrderAnalytics?.pending ?? 0) / (Object.values(stats.purchaseOrderAnalytics ?? {}).reduce((a, b) => a + b, 0) || 1)) * 100}%` }} className="bg-slate-400" title="Pending" />
+                <div style={{ width: `${((stats.purchaseOrderAnalytics?.completed ?? 0) / (stats.purchaseOrderAnalytics?.total || 1)) * 100}%` }} className="bg-emerald-500" title="Completed" />
+                <div style={{ width: `${((stats.purchaseOrderAnalytics?.approved ?? 0) / (stats.purchaseOrderAnalytics?.total || 1)) * 100}%` }} className="bg-amber-500" title="Approved" />
+                <div style={{ width: `${((stats.purchaseOrderAnalytics?.ordered ?? 0) / (stats.purchaseOrderAnalytics?.total || 1)) * 100}%` }} className="bg-violet-500" title="Ordered" />
+                <div style={{ width: `${((stats.purchaseOrderAnalytics?.pending ?? 0) / (stats.purchaseOrderAnalytics?.total || 1)) * 100}%` }} className="bg-slate-400" title="Pending" />
               </div>
               <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground pt-0.5">
                 <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Completed: {stats.purchaseOrderAnalytics?.completed ?? 0}</span>

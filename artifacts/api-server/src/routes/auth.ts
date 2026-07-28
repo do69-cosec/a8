@@ -7,6 +7,7 @@ import { signToken } from "../lib/jwt";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { logger } from "../lib/logger";
+import { syncUserEmployeeAndRole } from "../services/userService";
 
 const router = Router();
 
@@ -87,6 +88,8 @@ router.post("/auth/register", asyncHandler(async (req, res) => {
       role: usersTable.role,
       systemRole: usersTable.systemRole,
     });
+
+  await syncUserEmployeeAndRole(user);
 
   return res.status(201).json({
     message: "Account created successfully. Please wait for admin approval before logging in.",

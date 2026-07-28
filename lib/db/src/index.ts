@@ -7,6 +7,22 @@ import net from "net";
 import alasql from "alasql";
 import * as schema from "./schema/index.js";
 
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+if (pg.defaults) {
+  (pg.defaults as any).ssl = { rejectUnauthorized: false };
+}
+if (pg.Client && pg.Client.prototype) {
+  const origConnect = pg.Client.prototype.connect;
+  (pg.Client.prototype as any).connect = function(this: any, cb?: any) {
+    if (this.ssl && typeof this.ssl === "object") {
+      this.ssl.rejectUnauthorized = false;
+    } else {
+      this.ssl = { rejectUnauthorized: false };
+    }
+    return origConnect.call(this, cb);
+  };
+}
+
 const { Pool } = pg;
 
 // Load .env from workspace root and override default environment variables
@@ -36,6 +52,29 @@ if (databaseUrl) {
   }
   databaseUrl = cleanUrl;
   process.env.DATABASE_URL = cleanUrl;
+}
+
+const useAlaSql = process.env.USE_ALASQL === "true" || !databaseUrl;
+
+if (databaseUrl && !useAlaSql) {
+  try {
+    const parsed = new URL(databaseUrl);
+    console.log("===================================================");
+    console.log("[Database Connection Audit]");
+    console.log("Provider: PostgreSQL");
+    console.log("Host:", parsed.hostname);
+    console.log("Database:", parsed.pathname.replace(/^\//, ""));
+    console.log("Fallback Mode: FALSE (Silent AlaSQL fallback disabled)");
+    console.log("===================================================");
+  } catch (err: any) {
+    console.error("[Database Error] Failed to parse DATABASE_URL:", err?.message || err);
+  }
+} else {
+  console.log("===================================================");
+  console.log("[Database Connection Audit]");
+  console.log("Provider: AlaSQL");
+  console.log("Fallback Mode: TRUE");
+  console.log("===================================================");
 }
 
 const DB_FILE = path.resolve(process.cwd(), "local_db.json");
@@ -69,9 +108,21 @@ function loadDatabase() {
     const data = JSON.parse(fileContent);
     const dbName = "alasql";
     
-    // Ensure database exists
+    // Ensure database exists with required AlaSQL internal properties
     if (!(alasql as any).databases[dbName]) {
-      (alasql as any).databases[dbName] = { tables: {} } as any;
+      (alasql as any).databases[dbName] = {
+        databaseid: dbName,
+        dbversion: 0,
+        tables: {},
+        views: {},
+        triggers: {},
+        indices: {},
+        objects: {},
+        counter: 0,
+        sqlCache: {},
+        sqlCacheSize: 0,
+        astCache: {},
+      } as any;
     }
     
     const tables = (alasql as any).databases[dbName].tables;
@@ -102,15 +153,55 @@ function runAlaSqlQuery(sql: any, params: any[] = []): any {
   }
 
   let normalizedSql = sqlText.trim();
-  
-  // 1. Convert $1, $2, ... to ?
-  let index = 1;
-  while (normalizedSql.includes(`$${index}`)) {
-    normalizedSql = normalizedSql.replace(`$${index}`, "?");
-    index++;
+  let localParams = Array.isArray(sqlParams) ? [...sqlParams] : [];
+
+  // 1. Convert double quotes "column_name" to [column_name] for AlaSQL reserved keywords compatibility
+  normalizedSql = normalizedSql.replace(/"([a-zA-Z0-9_]+)"/g, "[$1]");
+
+  // 2. Inline LIMIT $n and OFFSET $n parameters before converting $n to ?
+  let limitMatch = normalizedSql.match(/\bLIMIT\s+\$(\d+)/i);
+  if (limitMatch) {
+    const idx = parseInt(limitMatch[1], 10) - 1;
+    const val = localParams[idx];
+    if (val !== undefined && (typeof val === "number" || (typeof val === "string" && !isNaN(Number(val))))) {
+      normalizedSql = normalizedSql.replace(limitMatch[0], `LIMIT ${Number(val)}`);
+      localParams.splice(idx, 1);
+    }
   }
 
-  // 2. Handle Postgres specific RETURNING clause
+  let offsetMatch = normalizedSql.match(/\bOFFSET\s+\$(\d+)/i);
+  if (offsetMatch) {
+    const idx = parseInt(offsetMatch[1], 10) - 1;
+    const val = localParams[idx];
+    if (val !== undefined && (typeof val === "number" || (typeof val === "string" && !isNaN(Number(val))))) {
+      normalizedSql = normalizedSql.replace(offsetMatch[0], `OFFSET ${Number(val)}`);
+      localParams.splice(idx, 1);
+    }
+  }
+
+  // 3. Convert $1, $2, $10, ... to ?
+  normalizedSql = normalizedSql.replace(/\$\d+/g, "?");
+
+  // 4. Handle LIMIT ? and OFFSET ? if query used ? instead of $n
+  while (/\b(LIMIT|OFFSET)\s+\?/i.test(normalizedSql)) {
+    const match = normalizedSql.match(/\b(LIMIT|OFFSET)\s+\?/i);
+    if (!match || match.index === undefined) break;
+
+    const clause = match[1].toUpperCase();
+    const matchIndex = match.index;
+    const prefix = normalizedSql.substring(0, matchIndex);
+    const questionMarkIndex = (prefix.match(/\?/g) || []).length;
+
+    const paramVal = localParams[questionMarkIndex];
+    const numVal = (paramVal !== undefined && (typeof paramVal === "number" || (typeof paramVal === "string" && !isNaN(Number(paramVal)))))
+      ? Number(paramVal)
+      : (clause === "LIMIT" ? 100 : 0);
+
+    normalizedSql = prefix + `${clause} ${numVal}` + normalizedSql.substring(matchIndex + match[0].length);
+    localParams.splice(questionMarkIndex, 1);
+  }
+
+  // 5. Handle Postgres specific RETURNING clause
   let returningClause: string | null = null;
   const returningMatch = normalizedSql.match(/\s+RETURNING\s+(.+)$/i);
   if (returningMatch) {
@@ -118,13 +209,18 @@ function runAlaSqlQuery(sql: any, params: any[] = []): any {
     normalizedSql = normalizedSql.substring(0, returningMatch.index).trim();
   }
 
-  // 3. Normalize SQL types and handle Postgres dialect differences
+  // 6. Normalize SQL types and handle Postgres dialect differences
   normalizedSql = normalizedSql
     .replace(/\bserial\b/gi, "integer")
     .replace(/\bbigserial\b/gi, "integer")
     .replace(/\btimestamp\b\s+with\s+time\s+zone\b/gi, "timestamp")
     .replace(/\bjsonb\b/gi, "json")
     .replace(/\bdouble\s+precision\b/gi, "double");
+
+  // Replace 'default' in VALUES list with NULL for AlaSQL parser compatibility
+  if (normalizedSql.toLowerCase().includes("values")) {
+    normalizedSql = normalizedSql.replace(/\bdefault\b/gi, "NULL");
+  }
 
   // Skip unsupported ALTER TABLE add constraint or similar
   if (normalizedSql.toLowerCase().startsWith("alter table") && normalizedSql.toLowerCase().includes("add constraint")) {
@@ -138,8 +234,42 @@ function runAlaSqlQuery(sql: any, params: any[] = []): any {
     return { rows: [], rowCount: 0, fields: [] };
   }
 
+  const ensureTable = (tableName: string) => {
+    const dbName = "alasql";
+    if (!(alasql as any).databases[dbName]) {
+      (alasql as any).databases[dbName] = {
+        databaseid: dbName,
+        dbversion: 0,
+        tables: {},
+        views: {},
+        triggers: {},
+        indices: {},
+        objects: {},
+        counter: 0,
+        sqlCache: {},
+        sqlCacheSize: 0,
+        astCache: {},
+      };
+    }
+    const tables = (alasql as any).databases[dbName].tables;
+    if (!tables[tableName]) {
+      tables[tableName] = { data: [], columns: [] };
+    }
+  };
+
+  // Pre-emptively ensure tables referenced in FROM/INTO/UPDATE exist in AlaSQL
+  const tableMatches = normalizedSql.match(/(?:from|into|update|join)\s+([\[\`"]?[a-zA-Z0-9_]+[\]\`"]?)/gi);
+  if (tableMatches) {
+    for (const match of tableMatches) {
+      const parts = match.trim().split(/\s+/);
+      if (parts[1]) {
+        ensureTable(parts[1].replace(/[\[\]"`]/g, ""));
+      }
+    }
+  }
+
   try {
-    let results = alasql(normalizedSql, sqlParams);
+    let results = alasql(normalizedSql, localParams);
 
     // If query was insert/update/delete, fetch returned rows for Drizzle
     if (returningClause && (sqlText.toLowerCase().startsWith("insert") || sqlText.toLowerCase().startsWith("update") || sqlText.toLowerCase().startsWith("delete"))) {
@@ -173,11 +303,22 @@ function runAlaSqlQuery(sql: any, params: any[] = []): any {
       saveDatabase();
     }
 
-    const rows = Array.isArray(results) ? results : (results ? [results] : []);
+    const isArrayMode = sql && typeof sql === "object" && sql.rowMode === "array";
+    let rows = Array.isArray(results) ? results : (results ? [results] : []);
+
+    let fields: { name: string }[] = [];
+    if (rows.length > 0 && rows[0] && typeof rows[0] === "object" && !Array.isArray(rows[0])) {
+      const keys = Object.keys(rows[0]);
+      fields = keys.map((name) => ({ name }));
+      if (isArrayMode) {
+        rows = rows.map((obj: any) => keys.map((k) => obj[k]));
+      }
+    }
+
     return {
       rows,
       rowCount: rows.length,
-      fields: []
+      fields,
     };
   } catch (error: any) {
     console.warn("[AlaSQL Mock Query Warning] Failed query:", normalizedSql, "Error:", error.message);
@@ -226,9 +367,10 @@ let checkDone = false;
 // Async reachability check
 async function checkDatabaseConnection(): Promise<boolean> {
   if (checkDone) return isConnected;
+  checkDone = true;
+
   if (!databaseUrl) {
     isConnected = false;
-    checkDone = true;
     return false;
   }
 
@@ -257,8 +399,21 @@ async function checkDatabaseConnection(): Promise<boolean> {
     });
 
     if (reachable) {
-      isConnected = true;
-      console.log("[AI Studio] Real PostgreSQL database is reachable on port", port);
+      const testClient = new pg.Client({
+        ...poolConfig,
+        connectionTimeoutMillis: 1500,
+      });
+      try {
+        await testClient.connect();
+        await testClient.query("SELECT 1");
+        await testClient.end();
+        isConnected = true;
+        console.log("[AI Studio] Real PostgreSQL database connected successfully on port", port);
+      } catch (queryErr: any) {
+        try { await testClient.end(); } catch (_) {}
+        console.warn("[AI Studio] Real PostgreSQL query test failed (" + (queryErr?.message || queryErr) + "). Falling back to local AlaSQL.");
+        isConnected = false;
+      }
     } else {
       console.warn("[AI Studio] Real PostgreSQL database is not reachable. Falling back to local AlaSQL.");
       isConnected = false;
@@ -268,24 +423,34 @@ async function checkDatabaseConnection(): Promise<boolean> {
     isConnected = false;
   }
 
-  checkDone = true;
   return isConnected;
 }
 
 // Establish real or mock pool
-const poolConnectionString = databaseUrl || "postgresql://localhost:5432/agency_os";
+let poolConnectionString = databaseUrl || "postgresql://localhost:5432/agency_os";
 
-const isSslRequired = process.env.DB_SSL === "true" ||
-                      process.env.DATABASE_URL?.includes("sslmode=require") || 
-                      process.env.PGSSLMODE === "require" ||
-                      (process.env.NODE_ENV === "production" && !process.env.DATABASE_URL?.includes("localhost") && !process.env.DATABASE_URL?.includes("127.0.0.1"));
+const isLocalhost = databaseUrl.includes("localhost") || databaseUrl.includes("127.0.0.1") || databaseUrl.includes("::1");
+const isSslRequired = process.env.DB_SSL === "true" || (!isLocalhost && process.env.DB_SSL !== "false");
 
 const sslRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED === "true";
+
+if (!sslRejectUnauthorized) {
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  if (poolConnectionString) {
+    try {
+      const u = new URL(poolConnectionString);
+      u.search = "";
+      poolConnectionString = u.toString();
+    } catch (_) {
+      poolConnectionString = poolConnectionString.replace(/([?&])sslmode=[^&]*/gi, "");
+    }
+  }
+}
 
 const poolConfig: pg.PoolConfig = { 
   connectionString: poolConnectionString,
   connectionTimeoutMillis: 15000,
-  max: parseInt(process.env.DB_POOL_MAX || "20", 10),
+  max: parseInt(process.env.DB_POOL_MAX || "50", 10),
   idleTimeoutMillis: 30000,
 };
 
@@ -306,12 +471,11 @@ async function getActivePool() {
     return activePoolInstance;
   }
 
-  const connected = await checkDatabaseConnection();
-  if (connected) {
-    activePoolInstance = pool;
-  } else {
+  if (useAlaSql) {
     activePoolInstance = new AlaSqlPool();
     loadDatabase();
+  } else {
+    activePoolInstance = pool;
   }
   return activePoolInstance;
 }
@@ -337,44 +501,62 @@ pool.query = function(sql: any, params?: any, cb?: any) {
     }
   }
 
+  if (!useAlaSql) {
+    const handleErr = (err: any) => {
+      if (err) {
+        console.error("[PostgreSQL Query Error]:", err.message || err, "\nSQL:", typeof queryObj === "object" ? queryObj.text : queryObj);
+      }
+    };
+
+    if (actualCb) {
+      const wrappedCb = (err: any, res: any) => {
+        handleErr(err);
+        actualCb(err, res);
+      };
+      return actualParams !== undefined 
+        ? originalQuery(queryObj, actualParams, wrappedCb)
+        : originalQuery(queryObj, wrappedCb);
+    }
+
+    const p = actualParams !== undefined 
+      ? originalQuery(queryObj, actualParams)
+      : originalQuery(queryObj);
+
+    if (p && typeof p.catch === "function") {
+      p.catch(handleErr);
+    }
+    return p;
+  }
+
   if (actualCb) {
     getActivePool().then((activePool) => {
-      if (activePool === pool) {
-        originalQuery(queryObj, actualParams, actualCb);
-      } else {
-        activePool.query(queryObj, actualParams, actualCb);
-      }
+      activePool.query(queryObj, actualParams, actualCb);
     }).catch((err) => actualCb(err));
     return;
   }
 
   return getActivePool().then((activePool) => {
-    if (activePool === pool) {
-      return originalQuery(queryObj, actualParams);
-    } else {
-      return activePool.query(queryObj, actualParams);
-    }
+    return activePool.query(queryObj, actualParams);
   });
 } as any;
 
 pool.connect = function(cb?: any) {
+  if (!useAlaSql) {
+    if (cb) {
+      return originalConnect(cb);
+    }
+    return originalConnect();
+  }
+
   if (cb) {
     getActivePool().then((activePool) => {
-      if (activePool === pool) {
-        originalConnect(cb);
-      } else {
-        activePool.connect(cb);
-      }
+      activePool.connect(cb);
     }).catch((err) => cb(err));
     return;
   }
 
   return getActivePool().then((activePool) => {
-    if (activePool === pool) {
-      return originalConnect();
-    } else {
-      return activePool.connect();
-    }
+    return activePool.connect();
   });
 } as any;
 

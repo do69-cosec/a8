@@ -19,9 +19,11 @@ const storage = multer.diskStorage({
   },
 });
 
+const maxFileSize = parseInt(process.env.MAX_FILE_SIZE || "52428800", 10);
+
 const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: maxFileSize },
   fileFilter: (_req, file, cb) => {
     const allowed = /image\/(jpeg|jpg|png|gif|webp)|video\/(mp4|quicktime|x-msvideo|x-matroska|webm)/;
     if (allowed.test(file.mimetype)) {
