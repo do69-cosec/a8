@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Briefcase, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
+import { CompanyLogo } from "@/components/common/CompanyLogo";
 import { useRegister } from "@workspace/api-client-react";
 
 interface RegisterForm {
@@ -51,14 +52,8 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen flex items-center justify-center premium-gradient-bg p-4">
       <div className="w-full max-w-md space-y-6 animated-fade-in">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-primary to-violet-500 flex items-center justify-center shadow-lg">
-            <Briefcase className="h-7 w-7 text-white" />
-          </div>
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-foreground">Blink Beyond</h1>
-            <p className="text-sm text-muted-foreground">Agency OS</p>
-          </div>
+        <div className="flex justify-center pb-2">
+          <CompanyLogo variant="login" size={60} />
         </div>
 
         <Card className="border-border/60 shadow-xl">

@@ -38,6 +38,7 @@ import {
 import { APP_NAME } from "@/lib/constants";
 import type { ModuleKey } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { CompanyLogo } from "@/components/common/CompanyLogo";
 
 const GROUPS: {
   title: string;
@@ -110,16 +111,8 @@ export function AppSidebar({
 
   return (
     <Sidebar className="border-r border-sidebar-border/60 bg-sidebar">
-      <SidebarHeader className="border-b border-sidebar-border/40 px-4 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-primary to-violet-500 text-primary-foreground font-extrabold text-base shadow-sm ring-1 ring-primary/20">
-            BB
-          </div>
-          <div className="min-w-0">
-            <p className="font-bold text-sm leading-tight text-foreground truncate">{APP_NAME}</p>
-            <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground/80 mt-0.5">Agency OS</p>
-          </div>
-        </div>
+      <SidebarHeader className="border-b border-sidebar-border/40 px-4 py-3">
+        <CompanyLogo variant="sidebar" size={36} />
       </SidebarHeader>
 
       <SidebarContent className="py-2">

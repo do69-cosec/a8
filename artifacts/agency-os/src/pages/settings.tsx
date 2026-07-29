@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Building2, Palette, ShieldAlert, BadgeIndianRupee, Sun, Moon } from "lucide-react";
 import { useForm, Controller } from "react-hook-form";
+import { CompanyLogo } from "@/components/common/CompanyLogo";
 
 export default function SettingsPage() {
   const qc = useQueryClient();
@@ -250,6 +251,18 @@ export default function SettingsPage() {
                       >
                         <Moon className="h-4 w-4" /> Dark
                       </Button>
+                    </div>
+                  </div>
+
+                  {/* Company Logo Preview */}
+                  <div className="space-y-2 border-t pt-4">
+                    <Label>Official Agency Logo</Label>
+                    <div className="flex items-center gap-4 p-4 rounded-xl border border-border bg-muted/20">
+                      <CompanyLogo variant="sidebar" size={44} />
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">Blink Beyond Agency Mark</p>
+                        <p className="text-xs text-muted-foreground">Unified high-DPI vector logo asset utilized across Sidebar, Login, PDFs & Invoices</p>
+                      </div>
                     </div>
                   </div>
                 </CardContent>

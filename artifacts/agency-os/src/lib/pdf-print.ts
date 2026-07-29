@@ -4,7 +4,8 @@
  * Configured with official "Blink Beyond" letterhead, watermark, and print styling.
  */
 
-// ─── Centralized Letterhead Configuration ─────────────────────────────────────
+import { esc, sanitizeRichHtml, sym, fmt, amountToWords } from "./pdf-utils";
+export { esc, sanitizeRichHtml, sym, fmt, amountToWords };
 
 export interface LetterheadConfig {
   brandName: string;
@@ -30,31 +31,6 @@ export const DEFAULT_LETTERHEAD_CONFIG: LetterheadConfig = {
   accentColor: "#e0e7ff",
 };
 
-// ─── HTML Safety Helpers ──────────────────────────────────────────────────────
-
-/** Escapes plain-text values so they are safe to embed in HTML content. */
-function esc(value: unknown): string {
-  if (value == null) return "";
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#x27;");
-}
-
-/**
- * Sanitises rich HTML (from TiptapEditor) by stripping script tags, event
- * handlers, and javascript: hrefs — while preserving structural formatting.
- */
-function sanitizeRichHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<iframe[\s\S]*?>/gi, "")
-    .replace(/\bon\w+\s*=/gi, "data-removed=")
-    .replace(/href\s*=\s*["']?\s*javascript:[^"'>]*/gi, 'href="#"');
-}
-
 // ─── Reusable Letterhead Renderers ────────────────────────────────────────────
 
 export interface LetterheadRenderOptions {
@@ -63,6 +39,8 @@ export interface LetterheadRenderOptions {
   customHeaderRight?: string;
 }
 
+const LOGO_SVG_DATA_URI = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><circle cx='256' cy='256' r='256' fill='%231D1037'/><g transform='translate(48, 168)'><path d='M 0 32 Q 0 20 12 20 L 48 20 Q 56 20 62 27 L 102 78 Q 108 85 102 92 L 62 143 Q 56 150 48 150 L 12 150 Q 0 150 0 138 Z' fill='%23FFFFFF'/><path d='M 68 32 Q 68 20 80 20 L 116 20 Q 124 20 130 27 L 170 78 Q 176 85 170 92 L 130 143 Q 124 150 116 150 L 80 150 Q 68 150 68 138 Z' fill='%23FFFFFF'/><text x='188' y='72' fill='%23FFFFFF' font-family='sans-serif' font-weight='800' font-size='70'>Blink</text><text x='188' y='140' fill='%23FFFFFF' font-family='sans-serif' font-weight='800' font-size='70'>Beyond</text><text x='328' y='172' fill='%23FFFFFF' font-family='sans-serif' font-weight='500' font-size='26'>media.</text></g></svg>";
+
 /** Renders the top header block for the letterhead */
 export function renderLetterheadHeader(options?: LetterheadRenderOptions): string {
   const cfg = { ...DEFAULT_LETTERHEAD_CONFIG, ...options?.config };
@@ -70,7 +48,7 @@ export function renderLetterheadHeader(options?: LetterheadRenderOptions): strin
     <div class="letterhead-header">
       <div class="header-content">
         <div class="brand-group">
-          <img src="/logo.png" alt="Blink Beyond" style="height: 44px; width: 44px; border-radius: 50%; object-fit: contain; display: block;" />
+          <img src="${LOGO_SVG_DATA_URI}" alt="Blink Beyond" style="height: 44px; width: 44px; object-fit: contain; display: block;" />
           <div>
             <div class="brand-title" style="color: ${cfg.primaryColor}">${esc(cfg.brandName)}</div>
             <div class="brand-subtitle">${esc(cfg.brandSubtitle)}</div>
@@ -377,54 +355,6 @@ export function openPrintWindow(htmlContent: string, title = "Document") {
     </html>
   `);
   win.document.close();
-}
-
-// ─── Currency & Format Helpers ────────────────────────────────────────────────
-
-const CURRENCY_SYM: Record<string, string> = { INR: "₹", USD: "$", EUR: "€", GBP: "£" };
-export const sym = (c?: string | null) => CURRENCY_SYM[c ?? "INR"] ?? "₹";
-
-const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-// ─── Number to Words ──────────────────────────────────────────────────────────
-
-const ONES = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine",
-  "Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
-const TENS = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
-
-function twoDigit(n: number): string {
-  if (n < 20) return ONES[n] ?? "";
-  return (TENS[Math.floor(n/10)] + (n%10 ? " "+ONES[n%10] : "")).trim();
-}
-function threeDigit(n: number): string {
-  if (n < 100) return twoDigit(n);
-  return ONES[Math.floor(n/100)] + " Hundred" + (n%100 ? " "+twoDigit(n%100) : "");
-}
-function numberToWords(n: number): string {
-  if (n === 0) return "Zero";
-  const crore = Math.floor(n / 10000000);
-  const lakh  = Math.floor((n % 10000000) / 100000);
-  const thou  = Math.floor((n % 100000) / 1000);
-  const rem   = n % 1000;
-  let r = "";
-  if (crore) r += twoDigit(crore) + " Crore ";
-  if (lakh)  r += twoDigit(lakh)  + " Lakh ";
-  if (thou)  r += twoDigit(thou)  + " Thousand ";
-  if (rem)   r += threeDigit(rem);
-  return r.trim();
-}
-
-export function amountToWords(amount: number, currency = "INR"): string {
-  const unit = currency === "INR" ? "Rupee" : "Dollar";
-  const sub  = currency === "INR" ? "Paise" : "Cent";
-
-  const rounded = Math.round(amount * 100);
-  const rupees  = Math.floor(rounded / 100);
-  const paise   = rounded % 100;
-
-  let r = numberToWords(rupees) + " " + unit + (rupees !== 1 ? "s" : "");
-  if (paise > 0) r += " And " + numberToWords(paise) + " " + sub;
-  return r + " Only";
 }
 
 // ─── Invoice PDF HTML Generator ───────────────────────────────────────────────

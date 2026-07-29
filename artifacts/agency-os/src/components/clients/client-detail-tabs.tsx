@@ -5,8 +5,6 @@ import Link from "next/link";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
@@ -18,30 +16,13 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
   FolderKanban,
   FileText,
   CalendarDays,
   Heart,
-  Plus,
-  Mail,
-  Phone,
-  Trash2,
   Bookmark,
-  FileDown,
-  User,
   History,
   Activity,
-  Calendar,
-  DollarSign,
-  Briefcase,
-  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -52,6 +33,8 @@ import {
   updateClientNotes,
 } from "@/lib/actions/client-relations";
 import { format } from "date-fns";
+import { ClientContactsTab } from "./client-contacts-tab";
+import { ClientDocumentsTab } from "./client-documents-tab";
 
 type Contact = {
   id: string;
@@ -341,267 +324,54 @@ export function ClientDetailTabs({
 
       {/* CONTACTS TAB */}
       <TabsContent value="contacts" className="space-y-4">
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="font-bold text-base text-foreground">Associated Contacts</h3>
-            <p className="text-xs text-muted-foreground">Multiple department representatives</p>
-          </div>
-
-          {canEdit && (
-            <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-              <DialogTrigger render={<Button size="sm" className="font-semibold text-xs" />}>
-                <Plus className="h-4 w-4 mr-1.5" /> Add Contact
-              </DialogTrigger>
-              <DialogContent className="max-w-md border bg-card/95 backdrop-blur-xl">
-                <DialogHeader>
-                  <DialogTitle>Add Client Contact</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={handleAddContact} className="space-y-4 mt-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="c-name">Full Name *</Label>
-                    <Input
-                      id="c-name"
-                      required
-                      value={newContact.name}
-                      onChange={(e) => setNewContact({ ...newContact, name: e.target.value })}
-                      placeholder="e.g. Sarah Smith"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="c-role">Role / Department</Label>
-                    <Input
-                      id="c-role"
-                      value={newContact.role}
-                      onChange={(e) => setNewContact({ ...newContact, role: e.target.value })}
-                      placeholder="e.g. Marketing Director"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="c-email">Email</Label>
-                    <Input
-                      id="c-email"
-                      type="email"
-                      value={newContact.email}
-                      onChange={(e) => setNewContact({ ...newContact, email: e.target.value })}
-                      placeholder="e.g. sarah@acme.com"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="c-phone">Phone</Label>
-                    <Input
-                      id="c-phone"
-                      value={newContact.phone}
-                      onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
-                      placeholder="e.g. +91 99999 88888"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-2">
-                    <input
-                      type="checkbox"
-                      id="c-primary"
-                      checked={newContact.isPrimary}
-                      onChange={(e) => setNewContact({ ...newContact, isPrimary: e.target.checked })}
-                      className="rounded border-input text-primary focus:ring-primary h-4 w-4"
-                    />
-                    <Label htmlFor="c-primary" className="cursor-pointer">Set as Primary Client Contact</Label>
-                  </div>
-                  <Button type="submit" disabled={isPending} className="w-full mt-4 font-semibold">
-                    {isPending ? "Adding..." : "Create Contact"}
-                  </Button>
-                </form>
-              </DialogContent>
-            </Dialog>
-          )}
-        </div>
-
-        <div className="rounded-xl border bg-card/65 backdrop-blur overflow-hidden">
-          <Table>
-            <TableHeader className="bg-muted/15">
-              <TableRow>
-                <TableHead className="font-semibold">Name</TableHead>
-                <TableHead className="font-semibold">Role</TableHead>
-                <TableHead className="font-semibold">Email</TableHead>
-                <TableHead className="font-semibold">Phone</TableHead>
-                <TableHead className="font-semibold">Primary</TableHead>
-                {canEdit && <TableHead className="w-[80px]" />}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {client.contacts.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
-                    No contacts recorded. Add contacts to help coordinate campaigns.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                client.contacts.map((c) => (
-                  <TableRow key={c.id} className="hover:bg-muted/10 transition-colors">
-                    <TableCell className="font-bold flex items-center gap-2">
-                      <User className="h-4 w-4 text-muted-foreground" />
-                      {c.name}
-                    </TableCell>
-                    <TableCell className="font-medium">{c.role || "—"}</TableCell>
-                    <TableCell>
-                      {c.email ? (
-                        <a href={`mailto:${c.email}`} className="text-primary hover:underline flex items-center gap-1.5">
-                          <Mail className="h-3.5 w-3.5" /> {c.email}
-                        </a>
-                      ) : "—"}
-                    </TableCell>
-                    <TableCell>
-                      {c.phone ? (
-                        <a href={`tel:${c.phone}`} className="hover:text-primary flex items-center gap-1.5">
-                          <Phone className="h-3.5 w-3.5" /> {c.phone}
-                        </a>
-                      ) : "—"}
-                    </TableCell>
-                    <TableCell>
-                      {c.isPrimary ? (
-                        <Badge variant="default" className="text-[10px] font-bold">Primary</Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    {canEdit && (
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteContact(c.id)}
-                          className="text-rose-500 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        <ClientContactsTab
+          contacts={client.contacts}
+          canEdit={canEdit}
+          isPending={isPending}
+          onAddContact={async (contactData) => {
+            let success = false;
+            await new Promise<void>((resolve) => {
+              startTransition(async () => {
+                const res = await createClientContact(client.id, contactData);
+                if (res.ok) {
+                  toast.success("Contact added successfully");
+                  success = true;
+                } else {
+                  toast.error(res.error);
+                }
+                resolve();
+              });
+            });
+            return success;
+          }}
+          onDeleteContact={handleDeleteContact}
+        />
       </TabsContent>
 
       {/* DOCUMENTS TAB */}
       <TabsContent value="documents" className="space-y-4">
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="font-bold text-base text-foreground">Client Document Manager</h3>
-            <p className="text-xs text-muted-foreground">Store agreements, requirements briefing files, credentials and branding PDFs</p>
-          </div>
-
-          {canEdit && (
-            <Dialog open={docOpen} onOpenChange={setDocOpen}>
-              <DialogTrigger render={<Button size="sm" className="font-semibold text-xs" />}>
-                <Plus className="h-4 w-4 mr-1.5" /> Add Document
-              </DialogTrigger>
-              <DialogContent className="max-w-md border bg-card/95 backdrop-blur-xl">
-                <DialogHeader>
-                  <DialogTitle>Store Client Document</DialogTitle>
-                </DialogHeader>
-                <form onSubmit={handleAddDoc} className="space-y-4 mt-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="d-name">Document Name *</Label>
-                    <Input
-                      id="d-name"
-                      required
-                      value={newDoc.name}
-                      onChange={(e) => setNewDoc({ ...newDoc, name: e.target.value })}
-                      placeholder="e.g. Website Branding Guidelines"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="d-url">File Link (Mock Upload) *</Label>
-                    <Input
-                      id="d-url"
-                      required
-                      value={newDoc.fileUrl}
-                      onChange={(e) => setNewDoc({ ...newDoc, fileUrl: e.target.value })}
-                      placeholder="e.g. https://drive.google.com/..."
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="d-type">Document Classification</Label>
-                    <select
-                      id="d-type"
-                      value={newDoc.type}
-                      onChange={(e) => setNewDoc({ ...newDoc, type: e.target.value })}
-                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm focus:outline-none"
-                    >
-                      <option value="Contract">Agreement/Contract</option>
-                      <option value="Branding">Branding Asset</option>
-                      <option value="Briefing">Briefing Document</option>
-                      <option value="Receipt">Invoice/Receipt</option>
-                    </select>
-                  </div>
-                  <Button type="submit" disabled={isPending} className="w-full mt-4 font-semibold">
-                    {isPending ? "Saving..." : "Save Document Link"}
-                  </Button>
-                </form>
-              </DialogContent>
-            </Dialog>
-          )}
-        </div>
-
-        <div className="rounded-xl border bg-card/65 backdrop-blur overflow-hidden">
-          <Table>
-            <TableHeader className="bg-muted/15">
-              <TableRow>
-                <TableHead className="font-semibold">Document Name</TableHead>
-                <TableHead className="font-semibold">Classification</TableHead>
-                <TableHead className="font-semibold">Added On</TableHead>
-                <TableHead className="font-semibold">View File</TableHead>
-                {canEdit && <TableHead className="w-[80px]" />}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {client.documents.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
-                    No documents uploaded. Add contracts or asset link logs here.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                client.documents.map((d) => (
-                  <TableRow key={d.id} className="hover:bg-muted/10 transition-colors">
-                    <TableCell className="font-bold flex items-center gap-2">
-                      <FileDown className="h-4 w-4 text-primary" />
-                      {d.name}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="text-[10px] font-bold uppercase">{d.type || "Other"}</Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {format(new Date(d.createdAt), "PPP")}
-                    </TableCell>
-                    <TableCell>
-                      <a
-                        href={d.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-primary hover:underline inline-flex items-center gap-1 font-semibold"
-                      >
-                        Launch link <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </TableCell>
-                    {canEdit && (
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDeleteDoc(d.id)}
-                          className="text-rose-500 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        <ClientDocumentsTab
+          documents={client.documents}
+          canEdit={canEdit}
+          isPending={isPending}
+          onAddDoc={async (docData) => {
+            let success = false;
+            await new Promise<void>((resolve) => {
+              startTransition(async () => {
+                const res = await createClientDocument(client.id, docData);
+                if (res.ok) {
+                  toast.success("Document saved successfully");
+                  success = true;
+                } else {
+                  toast.error(res.error);
+                }
+                resolve();
+              });
+            });
+            return success;
+          }}
+          onDeleteDoc={handleDeleteDoc}
+        />
       </TabsContent>
 
       {/* PROJECTS TAB */}

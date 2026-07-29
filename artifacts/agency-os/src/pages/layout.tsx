@@ -16,6 +16,7 @@ import {
   UserCog, Settings, Sun, Moon, LogOut, ChevronRight, Briefcase, Flame, Sheet, CalendarDays,
 } from "lucide-react";
 import { NotificationsPopover } from "@/components/common/NotificationsPopover";
+import { CompanyLogo } from "@/components/common/CompanyLogo";
 
 import { ENABLE_HAWAN_HUB, ENABLE_PROPOSALS } from "@/lib/constants";
 
@@ -146,14 +147,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Sidebar */}
       <aside className="w-60 shrink-0 flex flex-col border-r border-sidebar-border bg-sidebar overflow-y-auto">
         {/* Logo */}
-        <div className="h-14 flex items-center gap-2.5 px-4 border-b border-sidebar-border shrink-0">
-          <div className="h-9 w-9 rounded-full bg-transparent flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
-            <img src="/logo.png" className="h-full w-full object-contain" alt="Blink Beyond" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold leading-tight font-heading">Blink Beyond</p>
-            <p className="text-[10px] text-muted-foreground leading-tight">Agency OS</p>
-          </div>
+        <div className="h-14 flex items-center px-4 border-b border-sidebar-border shrink-0">
+          <CompanyLogo variant="sidebar" size={36} />
         </div>
 
         {/* Nav */}
