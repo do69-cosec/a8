@@ -6,7 +6,8 @@ import path from "path";
 import fs from "fs";
 import { rateLimit } from "express-rate-limit";
 import router from "./routes";
-import { logger } from "./lib/logger";
+import v1Router from "./routes/v1";
+import { logger, accessLogger } from "./lib/logger";
 import publicRouter from "./routes/publicCalendar";
 import { errorHandler } from "./middleware/errorHandler";
 
@@ -23,7 +24,26 @@ app.use(
 
 app.use(
   pinoHttp({
-    logger,
+    logger: accessLogger,
+    autoLogging: {
+      ignore: (req) => {
+        const url = req.url || "";
+        return (
+          url.startsWith("/api/uploads") ||
+          url.startsWith("/api/v1/uploads") ||
+          url.startsWith("/public") ||
+          url.startsWith("/health") ||
+          url === "/healthz" ||
+          url === "/favicon.ico"
+        );
+      },
+    },
+    customProps: (req: any) => {
+      return {
+        userId: req.userId || req.user?.id || undefined,
+        ip: req.ip || req.headers["x-forwarded-for"] || undefined,
+      };
+    },
     serializers: {
       req(req) {
         return {
@@ -42,7 +62,7 @@ app.use(
 );
 
 // Unrestricted Health Checks for Orchestrators & Monitoring
-app.get(["/healthz", "/health", "/api/health", "/api/healthz"], (_req, res) => {
+app.get(["/healthz", "/health", "/api/health", "/api/healthz", "/api/v1/health", "/api/v1/healthz"], (_req, res) => {
   res.json({ status: "ok" });
 });
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
@@ -60,9 +80,7 @@ const corsOptions: cors.CorsOptions = {
       process.env.NODE_ENV !== "production" ||
       origin.includes("localhost") ||
       origin.includes("127.0.0.1") ||
-      origin.includes("run.app") ||
-      origin.includes("replit.dev") ||
-      origin.includes("replit.app")
+      origin.includes("run.app")
     ) {
       return callback(null, true);
     }
@@ -82,7 +100,7 @@ app.use(express.urlencoded({ extended: true }));
 
 const uploadsDir = path.resolve(process.cwd(), "uploads");
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-app.use("/api/uploads", express.static(uploadsDir));
+app.use(["/api/uploads", "/api/v1/uploads"], express.static(uploadsDir));
 
 const rateLimitWindowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS || "900000", 10);
 
@@ -114,7 +132,8 @@ const publicLimiter = rateLimit({
 });
 
 app.use("/public", publicLimiter, publicRouter);
-app.use("/api/auth", authLimiter);
+app.use(["/api/auth", "/api/v1/auth"], authLimiter);
+app.use("/api/v1", apiLimiter, v1Router);
 app.use("/api", apiLimiter, router);
 
 const getPublicDir = () => {

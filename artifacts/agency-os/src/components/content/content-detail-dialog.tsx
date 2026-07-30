@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { FileText } from "lucide-react";
+import { FileText, Download, FileX } from "lucide-react";
 import { updateContentStatus, approveContent } from "@/lib/actions/content";
 import { CONTENT_STATUSES } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,9 @@ interface ContentDetailDialogProps {
     status: string;
     scheduledAt: Date | null;
     client: { companyName: string };
+    assetsLink?: string | null;
+    referenceUrl?: string | null;
+    mediaUrls?: string[] | null;
   } | null;
   onClose: () => void;
   canManage: boolean;
@@ -30,6 +33,8 @@ export function ContentDetailDialog({
   isAdmin,
 }: ContentDetailDialogProps) {
   if (!post) return null;
+
+  const fileUrl = post.assetsLink || post.referenceUrl || (post.mediaUrls?.[0] ?? null);
 
   return (
     <Dialog open={!!post} onOpenChange={(openState) => { if (!openState) onClose(); }}>

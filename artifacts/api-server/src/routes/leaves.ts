@@ -7,6 +7,7 @@ import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { sanitizeAndValidate, isValidUUID } from "../lib/validation";
 import { NotificationService } from "../services/notificationService";
+import { notificationLogger } from "../lib/logger";
 
 const router = Router();
 
@@ -85,7 +86,7 @@ router.post("/leaves", requirePermission("leave.apply"), asyncHandler(async (req
       }
     }
   } catch (e) {
-    console.warn("Failed to notify admins on leave application:", e);
+    notificationLogger.warn({ err: e }, "Failed to notify admins on leave application");
   }
 
   return res.status(201).json({ ...leave, userName: user.name, createdAt: leave.createdAt?.toISOString() ?? null });
@@ -117,7 +118,7 @@ router.post("/leaves/:id/approve", requirePermission("leave.approve"), asyncHand
       });
     }
   } catch (e) {
-    console.warn("Failed to notify user on leave approval:", e);
+    notificationLogger.warn({ err: e }, "Failed to notify user on leave approval");
   }
 
   return res.json({ ...updated, createdAt: updated.createdAt?.toISOString() ?? null });
@@ -149,7 +150,7 @@ router.post("/leaves/:id/reject", requirePermission("leave.approve"), asyncHandl
       });
     }
   } catch (e) {
-    console.warn("Failed to notify user on leave rejection:", e);
+    notificationLogger.warn({ err: e }, "Failed to notify user on leave rejection");
   }
 
   return res.json({ ...updated, createdAt: updated.createdAt?.toISOString() ?? null });

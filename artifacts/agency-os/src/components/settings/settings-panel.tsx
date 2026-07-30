@@ -48,24 +48,77 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
   const AYRSHARE_KEY = process.env.NEXT_PUBLIC_AYRSHARE_DISPLAY ?? "Configure in .env file";
 
   return (
-    <Tabs defaultValue="branding">
-      <TabsList className="flex flex-wrap gap-1 h-auto">
-        <TabsTrigger value="branding" className="gap-1.5">
-          <Palette className="h-3.5 w-3.5" /> Branding
-        </TabsTrigger>
-        <TabsTrigger value="finance" className="gap-1.5">
-          <CreditCard className="h-3.5 w-3.5" /> Finance & Tax
-        </TabsTrigger>
-        <TabsTrigger value="security" className="gap-1.5">
-          <Shield className="h-3.5 w-3.5" /> Security
-        </TabsTrigger>
-        <TabsTrigger value="integrations" className="gap-1.5">
-          <Plug className="h-3.5 w-3.5" /> Integrations
-        </TabsTrigger>
-        <TabsTrigger value="notifications" className="gap-1.5">
-          <Bell className="h-3.5 w-3.5" /> Notifications
-        </TabsTrigger>
-      </TabsList>
+    <Tabs defaultValue="branding" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Left Navigation Sidebar */}
+      <div className="lg:col-span-3 w-full shrink-0 space-y-2">
+        <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider px-2 hidden lg:block">
+          Settings Menu
+        </div>
+        <TabsList className="flex flex-row lg:flex-col h-auto w-full bg-card border border-border/80 rounded-xl p-1.5 shrink-0 space-y-0 lg:space-y-1 overflow-x-auto lg:overflow-x-visible justify-start gap-1 lg:gap-0 scrollbar-none shadow-2xs">
+          <TabsTrigger
+            value="branding"
+            className="justify-start gap-3 px-3 py-2.5 w-full text-left rounded-lg text-xs lg:text-sm font-medium transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs hover:bg-muted/60"
+          >
+            <Palette className="h-4 w-4 shrink-0" />
+            <div className="hidden lg:block text-left truncate">
+              <div className="font-semibold text-xs leading-none">Branding</div>
+              <div className="text-[10px] opacity-80 font-normal mt-1 truncate">Colors & company domain</div>
+            </div>
+            <span className="lg:hidden whitespace-nowrap">Branding</span>
+          </TabsTrigger>
+
+          <TabsTrigger
+            value="finance"
+            className="justify-start gap-3 px-3 py-2.5 w-full text-left rounded-lg text-xs lg:text-sm font-medium transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs hover:bg-muted/60"
+          >
+            <CreditCard className="h-4 w-4 shrink-0" />
+            <div className="hidden lg:block text-left truncate">
+              <div className="font-semibold text-xs leading-none">Finance & Tax</div>
+              <div className="text-[10px] opacity-80 font-normal mt-1 truncate">GST & default rates</div>
+            </div>
+            <span className="lg:hidden whitespace-nowrap">Finance</span>
+          </TabsTrigger>
+
+          <TabsTrigger
+            value="security"
+            className="justify-start gap-3 px-3 py-2.5 w-full text-left rounded-lg text-xs lg:text-sm font-medium transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs hover:bg-muted/60"
+          >
+            <Shield className="h-4 w-4 shrink-0" />
+            <div className="hidden lg:block text-left truncate">
+              <div className="font-semibold text-xs leading-none">Security</div>
+              <div className="text-[10px] opacity-80 font-normal mt-1 truncate">Session & check-in rules</div>
+            </div>
+            <span className="lg:hidden whitespace-nowrap">Security</span>
+          </TabsTrigger>
+
+          <TabsTrigger
+            value="integrations"
+            className="justify-start gap-3 px-3 py-2.5 w-full text-left rounded-lg text-xs lg:text-sm font-medium transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs hover:bg-muted/60"
+          >
+            <Plug className="h-4 w-4 shrink-0" />
+            <div className="hidden lg:block text-left truncate">
+              <div className="font-semibold text-xs leading-none">Integrations</div>
+              <div className="text-[10px] opacity-80 font-normal mt-1 truncate">API keys & social publishing</div>
+            </div>
+            <span className="lg:hidden whitespace-nowrap">Integrations</span>
+          </TabsTrigger>
+
+          <TabsTrigger
+            value="notifications"
+            className="justify-start gap-3 px-3 py-2.5 w-full text-left rounded-lg text-xs lg:text-sm font-medium transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-xs hover:bg-muted/60"
+          >
+            <Bell className="h-4 w-4 shrink-0" />
+            <div className="hidden lg:block text-left truncate">
+              <div className="font-semibold text-xs leading-none">Notifications</div>
+              <div className="text-[10px] opacity-80 font-normal mt-1 truncate">Alerts & notification preferences</div>
+            </div>
+            <span className="lg:hidden whitespace-nowrap">Notifications</span>
+          </TabsTrigger>
+        </TabsList>
+      </div>
+
+      {/* Right Content Pane */}
+      <div className="lg:col-span-9 w-full min-w-0 space-y-6">
 
       {/* Branding Tab */}
       <TabsContent value="branding" className="mt-4">
@@ -347,6 +400,7 @@ export function SettingsPanel({ settings }: { settings: Settings }) {
           </CardContent>
         </Card>
       </TabsContent>
+      </div>
     </Tabs>
   );
 }

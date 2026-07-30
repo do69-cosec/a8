@@ -11,8 +11,13 @@ export const tasksTable = pgTable("tasks", {
   priority: text("priority").default("MEDIUM"),
   projectId: text("project_id").references(() => projectsTable.id, { onDelete: "set null" }),
   assigneeId: text("assignee_id").references(() => usersTable.id, { onDelete: "set null" }),
+  startDate: timestamp("start_date"),
   dueDate: timestamp("due_date"),
   description: text("description"),
+  objective: text("objective"),
+  requirements: text("requirements"),
+  deliverables: text("deliverables"),
+  notes: text("notes"),
   parentId: text("parent_id").references((): any => tasksTable.id, { onDelete: "cascade" }),
   
   // Approval workflow fields

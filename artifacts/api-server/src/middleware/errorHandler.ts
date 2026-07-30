@@ -22,11 +22,32 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   const status = err.statusCode ?? 500;
+  const userId = (req as any).userId;
 
   if (status >= 500) {
-    logger.error({ err, cause: (err as any).cause, stack: err.stack, method: req.method, url: req.url }, "Unhandled error");
+    logger.error(
+      {
+        err,
+        cause: (err as any).cause,
+        stack: err.stack,
+        method: req.method,
+        url: req.url,
+        userId,
+        statusCode: status,
+      },
+      "Unhandled error"
+    );
   } else {
-    logger.warn({ message: err.message, method: req.method, url: req.url }, "Client error");
+    logger.warn(
+      {
+        message: err.message,
+        method: req.method,
+        url: req.url,
+        userId,
+        statusCode: status,
+      },
+      "Client error"
+    );
   }
 
   res.status(status).json({

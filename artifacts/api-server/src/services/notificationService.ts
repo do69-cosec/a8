@@ -1,7 +1,7 @@
 import { db } from "@workspace/db";
 import { notifications, users } from "@workspace/db/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
-import { logger } from "../lib/logger";
+import { logger, notificationLogger } from "../lib/logger";
 
 export interface CreateNotificationParams {
   userId: string;
@@ -98,9 +98,14 @@ export class NotificationService {
         })
         .returning();
 
+      notificationLogger.info(
+        { notificationId: notification.id, userId, type, title },
+        "Notification created"
+      );
+
       return notification;
     } catch (err) {
-      logger.error({ err }, "[NotificationService] Error creating notification");
+      notificationLogger.error({ err, userId }, "Notification creation failed");
       return null;
     }
   }

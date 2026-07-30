@@ -14,10 +14,11 @@ import { cn } from "@/lib/utils";
 import {
   FileText, Trash2, Send, CheckCircle2, XCircle, AlertTriangle, RotateCcw,
   Paperclip, Clock, Calendar, Image, Link2, Settings2, Plus, X, MessageSquare,
+  UploadCloud, Download, FileX,
 } from "lucide-react";
 import {
   STATUS_CONFIG, FORMAT_OPTIONS, PLATFORM_OPTIONS, parseClientRevision,
-  PanelState, PostRecord,
+  PanelState, PostRecord, getTodayDateString, triggerFileDownload,
 } from "./content-constants";
 
 interface ContentPostDrawerProps {
@@ -29,7 +30,7 @@ interface ContentPostDrawerProps {
   activeClient: any;
   clients: any[] | undefined;
   isPending: boolean;
-  savePost: () => void;
+  savePost: (overridePayload?: any) => void;
   deleteMutation: any;
   newComment: string;
   setNewComment: (val: string) => void;
@@ -269,15 +270,21 @@ export function ContentPostDrawer({
                       size="sm"
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs gap-1.5 shadow-xs shrink-0 btn-micro-anim"
                       onClick={() => {
-                        setField("needsRevision", false);
                         const resolvedComment = {
                           id: crypto.randomUUID(),
                           text: `[REVISION RESOLVED] Client revision marked as resolved by agency team.`,
                           createdAt: new Date().toISOString(),
                         };
-                        setField("comments", [...draft.comments, resolvedComment]);
+                        const updatedComments = [...(draft.comments || []), resolvedComment];
+                        setField("needsRevision", false);
+                        setField("approvalStatus", "PENDING");
+                        setField("comments", updatedComments);
                         toast.success("Client revision marked as resolved!");
-                        savePost();
+                        savePost({
+                          needsRevision: false,
+                          approvalStatus: "PENDING",
+                          comments: updatedComments,
+                        });
                       }}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -388,11 +395,21 @@ export function ContentPostDrawer({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Post Date</Label>
-                <Input type="date" value={draft.scheduledAt?.slice(0, 10) ?? ""} onChange={(e) => setField("scheduledAt", e.target.value)} />
+                <Input
+                  type="date"
+                  min={getTodayDateString()}
+                  value={draft.scheduledAt?.slice(0, 10) ?? ""}
+                  onChange={(e) => setField("scheduledAt", e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Shoot Date</Label>
-                <Input type="date" value={draft.shootDate?.slice(0, 10) ?? ""} onChange={(e) => setField("shootDate", e.target.value)} />
+                <Input
+                  type="date"
+                  min={getTodayDateString()}
+                  value={draft.shootDate?.slice(0, 10) ?? ""}
+                  onChange={(e) => setField("shootDate", e.target.value)}
+                />
               </div>
             </div>
           </div>
@@ -403,11 +420,61 @@ export function ContentPostDrawer({
               <Image className="h-3.5 w-3.5 text-primary" /> Content & Assets
             </h3>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5">
-                <Link2 className="h-3.5 w-3.5" /> Assets Link
-              </Label>
-              <Input placeholder="https://drive.google.com/…" value={draft.assetsLink} onChange={(e) => setField("assetsLink", e.target.value)} />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                  <Link2 className="h-3.5 w-3.5" /> Media File / Assets Link
+                </Label>
+                <label className="cursor-pointer text-xs font-medium text-primary hover:underline flex items-center gap-1">
+                  <UploadCloud className="h-3.5 w-3.5" />
+                  Upload File
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const formData = new FormData();
+                      formData.append("file", file);
+                      try {
+                        const res = await fetch("/api/uploads", {
+                          method: "POST",
+                          body: formData,
+                        });
+                        if (!res.ok) throw new Error("Upload failed");
+                        const data = await res.json();
+                        setField("assetsLink", data.url);
+                        toast.success("File uploaded successfully");
+                      } catch (err: any) {
+                        toast.error(err?.message || "Failed to upload file");
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+
+              <Input placeholder="https://drive.google.com/… or /api/uploads/…" value={draft.assetsLink} onChange={(e) => setField("assetsLink", e.target.value)} />
+
+              {draft.assetsLink ? (
+                <div className="flex items-center justify-between bg-muted/60 p-2.5 rounded-lg border border-border">
+                  <span className="text-xs font-mono text-muted-foreground truncate max-w-[200px]">{draft.assetsLink}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs gap-1.5 text-primary border-primary/30"
+                    onClick={() => triggerFileDownload(draft.assetsLink, draft.title || "media-file")}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download File
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground italic bg-muted/30 p-2 rounded-lg border border-dashed border-border">
+                  <FileX className="h-3.5 w-3.5 text-muted-foreground/70" />
+                  No File Available — upload a media file or paste an asset link above
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

@@ -30,7 +30,38 @@ function TooltipTrigger({
     return (
       <TooltipPrimitive.Trigger
         data-slot="tooltip-trigger"
-        render={(triggerProps) => React.cloneElement(children as React.ReactElement<any>, triggerProps)}
+        render={(triggerProps) => {
+          const child = children as React.ReactElement<any>;
+          const childProps = child.props || {};
+          const mergedProps: Record<string, any> = { ...childProps, ...triggerProps };
+
+          for (const key of Object.keys(triggerProps)) {
+            if (key.startsWith("on") && typeof triggerProps[key] === "function") {
+              const childHandler = childProps[key];
+              const triggerHandler = triggerProps[key];
+              if (typeof childHandler === "function") {
+                mergedProps[key] = (e: any) => {
+                  try {
+                    childHandler(e);
+                  } catch (err) {
+                    console.error("[TooltipTrigger] Error in child event handler:", err);
+                  }
+                  try {
+                    triggerHandler(e);
+                  } catch (err) {
+                    console.error("[TooltipTrigger] Error in trigger event handler:", err);
+                  }
+                };
+              }
+            }
+          }
+
+          if (childProps.onClick && !triggerProps.onClick) {
+            mergedProps.onClick = childProps.onClick;
+          }
+
+          return React.cloneElement(child, mergedProps);
+        }}
         {...props}
       />
     )
@@ -67,12 +98,12 @@ function TooltipContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
-        className="isolate z-50"
+        className="isolate z-50 pointer-events-none"
       >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(
-            "z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 pointer-events-none",
             className
           )}
           {...props}

@@ -11,9 +11,9 @@ export const TaskApprovalStatus = {
 
 export default function TasksPage() {
   const { user } = useAuth();
-  const isAdmin = user?.systemRole === "SUPER_ADMIN";
+  const isAdminOrManager = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "ADMIN" || user?.systemRole === "MANAGER" || user?.systemRole === "ACCOUNT_MANAGER";
 
-  if (isAdmin) {
+  if (isAdminOrManager) {
     return <AdminTasksView />;
   }
 

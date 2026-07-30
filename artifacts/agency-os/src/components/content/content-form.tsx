@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SubmitButton } from "@/components/forms/submit-button";
 
+import { getTodayDateString } from "./content-constants";
+
 const initial: ActionResult = { ok: false, error: "" };
 
 export function ContentForm({
@@ -54,7 +56,7 @@ export function ContentForm({
       </div>
       <div className="space-y-2">
         <Label>Schedule</Label>
-        <Input name="scheduledAt" type="datetime-local" defaultValue={defaultDate} />
+        <Input name="scheduledAt" type="datetime-local" min={`${getTodayDateString()}T00:00`} defaultValue={defaultDate} />
       </div>
       <div className="space-y-2">
         <Label>Publish Platforms</Label>

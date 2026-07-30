@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { clientCalendarSharesTable, contentPostsTable, clientsTable } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NotificationService } from "../services/notificationService";
+import { logger, notificationLogger } from "../lib/logger";
 
 const router = Router();
 
@@ -112,11 +113,11 @@ router.post("/calendar/:shareToken/approve/:postId", async (req, res) => {
       actionUrl: `/content?postId=${postId}`,
       referenceId: postId,
       referenceType: "CONTENT",
-    }).catch(console.error);
+    }).catch((err) => notificationLogger.error({ err }, "Error notifying team of content approval"));
 
     return res.json(updatedPost);
   } catch (err) {
-    console.error("[publicCalendar] Error approving post:", err);
+    logger.error({ err }, "[publicCalendar] Error approving post");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -169,11 +170,11 @@ router.post("/calendar/:shareToken/reject/:postId", async (req, res) => {
       actionUrl: `/content?postId=${postId}`,
       referenceId: postId,
       referenceType: "CONTENT",
-    }).catch(console.error);
+    }).catch((err) => notificationLogger.error({ err }, "Error notifying team of content rejection"));
 
     return res.json(updatedPost);
   } catch (err) {
-    console.error("[publicCalendar] Error rejecting post:", err);
+    logger.error({ err }, "[publicCalendar] Error rejecting post");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -243,11 +244,11 @@ router.post("/calendar/:shareToken/request-changes/:postId", async (req, res) =>
       actionUrl: `/content?postId=${postId}`,
       referenceId: postId,
       referenceType: "CONTENT",
-    }).catch(console.error);
+    }).catch((err) => notificationLogger.error({ err }, "Error notifying team of change request"));
 
     return res.json(updatedPost);
   } catch (err) {
-    console.error("[publicCalendar] Error requesting changes:", err);
+    logger.error({ err }, "[publicCalendar] Error requesting changes");
     return res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -302,11 +303,11 @@ router.post("/calendar/:shareToken/ideas", async (req, res) => {
       actionUrl: "/content",
       referenceId: newPost.id,
       referenceType: "CONTENT",
-    }).catch(console.error);
+    }).catch((err) => notificationLogger.error({ err }, "Error notifying team of content idea"));
 
     return res.status(201).json(newPost);
   } catch (err) {
-    console.error("[publicCalendar] Error submitting idea:", err);
+    logger.error({ err }, "[publicCalendar] Error submitting idea");
     return res.status(500).json({ error: "Internal server error" });
   }
 });

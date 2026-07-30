@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { projectsTable, clientsTable, usersTable, notifications } from "@workspace/db/schema";
+import { projectsTable, subprojectsTable, clientsTable, usersTable, notifications } from "@workspace/db/schema";
 import { eq, aliasedTable } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
@@ -444,6 +444,111 @@ router.delete("/:id", requirePermission("projects.delete"), asyncHandler(async (
       console.warn("Failed to send project deletion notification:", e);
     }
   }
+
+  return res.status(204).send();
+}));
+
+// ─── Subprojects API Endpoints ─────────────────────────────────
+
+function sanitizeSubproject(body: any, isUpdate = false) {
+  const { id, createdAt, updatedAt, createdBy, updatedBy, ...rest } = body || {};
+
+  if (!isUpdate && (!rest.name || typeof rest.name !== "string" || rest.name.trim() === "")) {
+    throw createError("Subproject name is required", 400, undefined, "name");
+  }
+  if (isUpdate && rest.name !== undefined) {
+    if (typeof rest.name !== "string" || rest.name.trim() === "") {
+      throw createError("Subproject name cannot be empty", 400, undefined, "name");
+    }
+  }
+
+  return sanitizeAndValidate(rest, {
+    uuids: ["assignedTo"],
+    dates: ["startDate", "dueDate"],
+    enums: {
+      status: ["NOT_STARTED", "PLANNING", "IN_PROGRESS", "UNDER_REVIEW", "COMPLETED", "ON_HOLD", "CANCELLED"],
+      priority: ["LOW", "MEDIUM", "HIGH", "URGENT"],
+    },
+  });
+}
+
+// Get subprojects for a project
+router.get("/:id/subprojects", requirePermission("projects.view"), asyncHandler(async (req, res) => {
+  const projectId = req.params.id as string;
+  const subprojects = await db
+    .select({
+      id: subprojectsTable.id,
+      projectId: subprojectsTable.projectId,
+      name: subprojectsTable.name,
+      status: subprojectsTable.status,
+      priority: subprojectsTable.priority,
+      description: subprojectsTable.description,
+      objective: subprojectsTable.objective,
+      requirements: subprojectsTable.requirements,
+      deliverables: subprojectsTable.deliverables,
+      notes: subprojectsTable.notes,
+      startDate: subprojectsTable.startDate,
+      dueDate: subprojectsTable.dueDate,
+      assignedTo: subprojectsTable.assignedTo,
+      assignedEmployeeName: assignedUserTable.name,
+      createdAt: subprojectsTable.createdAt,
+      updatedAt: subprojectsTable.updatedAt,
+      createdBy: subprojectsTable.createdBy,
+    })
+    .from(subprojectsTable)
+    .leftJoin(assignedUserTable, eq(subprojectsTable.assignedTo, assignedUserTable.id))
+    .where(eq(subprojectsTable.projectId, projectId));
+
+  return res.json(subprojects);
+}));
+
+// Create subproject inside a project
+router.post("/:id/subprojects", requirePermission("projects.create"), asyncHandler(async (req, res) => {
+  const projectId = req.params.id as string;
+  
+  // Verify project exists
+  const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId));
+  if (!project) throw createError("Parent project not found", 404);
+
+  const { id: _id, createdAt: _ts, ...body } = req.body;
+  const sanitized = sanitizeSubproject(body, false);
+  const requesterId = (req as any).userId;
+
+  const [row] = await db
+    .insert(subprojectsTable)
+    .values({ ...sanitized, projectId, createdBy: requesterId })
+    .returning();
+
+  return res.status(201).json(row);
+}));
+
+// Update subproject
+router.patch("/:projectId/subprojects/:subprojectId", requirePermission("projects.edit"), asyncHandler(async (req, res) => {
+  const { subprojectId } = req.params;
+  const { id: _id, createdAt: _ts, ...body } = req.body;
+  const sanitized = sanitizeSubproject(body, true);
+  const requesterId = (req as any).userId;
+
+  const [existing] = await db.select().from(subprojectsTable).where(eq(subprojectsTable.id, subprojectId as string));
+  if (!existing) throw createError("Subproject not found", 404);
+
+  const [row] = await db
+    .update(subprojectsTable)
+    .set({ ...sanitized, updatedBy: requesterId, updatedAt: new Date() })
+    .where(eq(subprojectsTable.id, subprojectId as string))
+    .returning();
+
+  return res.json(row);
+}));
+
+// Delete subproject
+router.delete("/:projectId/subprojects/:subprojectId", requirePermission("projects.delete"), asyncHandler(async (req, res) => {
+  const { subprojectId } = req.params;
+
+  const [existing] = await db.select().from(subprojectsTable).where(eq(subprojectsTable.id, subprojectId as string));
+  if (!existing) throw createError("Subproject not found", 404);
+
+  await db.delete(subprojectsTable).where(eq(subprojectsTable.id, subprojectId as string));
 
   return res.status(204).send();
 }));

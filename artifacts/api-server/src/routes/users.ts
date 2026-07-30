@@ -30,8 +30,18 @@ const USER_SAFE_COLS = {
   allowedModules: usersTable.allowedModules,
 };
 
-function parseModules(row: { allowedModules: string | null }) {
-  return { ...row, allowedModules: row.allowedModules ? JSON.parse(row.allowedModules) : [] };
+function parseModules(row: { allowedModules: string[] | unknown }) {
+  let mods: string[] = [];
+  if (Array.isArray(row.allowedModules)) {
+    mods = row.allowedModules as string[];
+  } else if (typeof row.allowedModules === "string" && row.allowedModules) {
+    try {
+      mods = JSON.parse(row.allowedModules);
+    } catch {
+      mods = row.allowedModules.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  return { ...row, allowedModules: mods };
 }
 
 router.get("/", requirePermission("users.view"), asyncHandler(async (req, res) => {
@@ -63,7 +73,7 @@ router.post("/", requirePermission("users.manage"), asyncHandler(async (req, res
       role: sanitized.systemRole || "ACCOUNT_MANAGER",
       department: sanitized.department || null,
       isActive: sanitized.isActive !== undefined ? sanitized.isActive : true,
-      allowedModules: allowedModules ? JSON.stringify(allowedModules) : JSON.stringify([]),
+      allowedModules: Array.isArray(allowedModules) ? allowedModules : [],
     })
     .returning(USER_SAFE_COLS);
 
@@ -95,7 +105,7 @@ router.patch("/:id", requirePermission("users.manage"), asyncHandler(async (req,
   const sanitized = sanitizeUser(body, true);
   const updateData: Record<string, unknown> = { ...sanitized };
   if (sanitized.systemRole) updateData.role = sanitized.systemRole;
-  if (body.allowedModules) updateData.allowedModules = JSON.stringify(body.allowedModules);
+  if (body.allowedModules) updateData.allowedModules = Array.isArray(body.allowedModules) ? body.allowedModules : [];
 
   const [row] = await db
     .update(usersTable)

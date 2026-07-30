@@ -64,6 +64,11 @@ export function AdminTasksView() {
     const formData = new FormData(e.currentTarget);
     const title = formData.get("title") as string;
     const description = formData.get("description") as string;
+    const objective = formData.get("objective") as string;
+    const requirements = formData.get("requirements") as string;
+    const deliverables = formData.get("deliverables") as string;
+    const notes = formData.get("notes") as string;
+    const startDate = formData.get("startDate") as string || null;
     const priority = formData.get("priority") as string;
     const status = formData.get("status") as string;
     const projectId = formData.get("projectId") as string || null;
@@ -75,6 +80,11 @@ export function AdminTasksView() {
       data: {
         title,
         description,
+        objective,
+        requirements,
+        deliverables,
+        notes,
+        startDate: startDate ? new Date(startDate).toISOString() : null,
         priority,
         status,
         projectId,
@@ -189,6 +199,11 @@ export function AdminTasksView() {
     const formData = new FormData(e.currentTarget);
     const title = formData.get("title") as string;
     const description = formData.get("description") as string;
+    const objective = formData.get("objective") as string;
+    const requirements = formData.get("requirements") as string;
+    const deliverables = formData.get("deliverables") as string;
+    const notes = formData.get("notes") as string;
+    const startDate = formData.get("startDate") as string || null;
     const priority = formData.get("priority") as string;
     const status = formData.get("status") as string;
     const projectId = formData.get("projectId") as string || null;
@@ -200,6 +215,11 @@ export function AdminTasksView() {
       data: {
         title,
         description,
+        objective,
+        requirements,
+        deliverables,
+        notes,
+        startDate: startDate ? new Date(startDate).toISOString() : null,
         priority,
         status,
         projectId,

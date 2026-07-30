@@ -27,6 +27,7 @@ import { SearchBar } from "@/components/common/SearchBar";
 import { cn, formatDateOnly } from "@/lib/utils";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/App";
+import { ProjectSubprojects } from "@/components/projects/subprojects-manager";
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   NOT_STARTED: { label: "Not Started", className: "bg-slate-100 text-slate-700 border-slate-200" },
@@ -77,7 +78,7 @@ interface ProjectFormData {
 
 export default function ProjectsPage() {
   const { user } = useAuth();
-  const isAdmin = user?.systemRole === "SUPER_ADMIN";
+  const isAdmin = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "ADMIN" || user?.systemRole === "MANAGER" || user?.systemRole === "ACCOUNT_MANAGER";
   const qc = useQueryClient();
 
   const [search, setSearch] = useState("");
@@ -148,6 +149,7 @@ export default function ProjectsPage() {
   };
 
   const openEdit = (p: NonNullable<typeof projects>[number]) => {
+    console.log("[Projects] Edit action triggered for project ID:", p.id, "Name:", p.name);
     const freshP = (projects ?? []).find((proj) => proj.id === p.id) || p;
     setEditId(freshP.id);
     reset({
@@ -162,6 +164,7 @@ export default function ProjectsPage() {
       assignmentDescription: freshP.assignmentDescription ?? "",
     });
     setDialogOpen(true);
+    console.log("[Projects] Edit modal opened. Current editId:", freshP.id);
   };
 
   const onSubmit = (data: ProjectFormData) => {
@@ -354,12 +357,18 @@ export default function ProjectsPage() {
                       <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                         <TooltipProvider>
                           <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(p)}>
+                            <TooltipTrigger asChild onClick={(e) => { e.stopPropagation(); openEdit(p); }}>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7"
+                                onClick={(e) => { e.stopPropagation(); openEdit(p); }}
+                                data-testid={`edit-project-${p.id}`}
+                              >
                                 <Pencil className="h-3.5 w-3.5" />
                               </Button>
                             </TooltipTrigger>
-                            <TooltipContent className="z-50 bg-slate-900 border border-slate-800 text-slate-100 dark:bg-slate-950 dark:border-slate-850 p-3 max-w-sm whitespace-pre-wrap rounded-lg shadow-xl leading-relaxed text-xs font-normal">
+                            <TooltipContent className="z-50 bg-slate-900 border border-slate-800 text-slate-100 dark:bg-slate-950 dark:border-slate-850 p-3 max-w-sm whitespace-pre-wrap rounded-lg shadow-xl leading-relaxed text-xs font-normal pointer-events-none">
                               {p.description && p.description.trim() ? p.description : "No description available."}
                             </TooltipContent>
                           </Tooltip>
@@ -455,6 +464,9 @@ export default function ProjectsPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Subprojects Section */}
+                  <ProjectSubprojects projectId={p.id} isAdmin={isAdmin} />
                 </CardContent>
               </Card>
             );

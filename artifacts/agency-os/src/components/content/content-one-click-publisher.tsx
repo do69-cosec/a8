@@ -14,6 +14,7 @@ import {
   X as CloseIcon,
 } from "lucide-react";
 import { PLATFORMS, CAPTION_TEMPLATES } from "./content-types";
+import { getTodayDateString } from "./content-constants";
 
 type StagedFile = {
   name: string;
@@ -277,6 +278,7 @@ export function ContentOneClickPublisher({
           <div className="flex items-center gap-2">
             <Input
               type="datetime-local"
+              min={`${getTodayDateString()}T00:00`}
               value={scheduleDate}
               onChange={(e) => setScheduleDate(e.target.value)}
               className="h-9 w-[190px] bg-slate-950 border-slate-800 text-xs"

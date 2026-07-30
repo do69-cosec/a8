@@ -17,6 +17,7 @@ import { format, addMonths, subMonths, getDaysInMonth, startOfMonth, getDay } fr
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PublicCalendarDialogs } from "@/components/calendar/public-calendar-dialogs";
+import { getPostDateKey } from "@/components/content/content-constants";
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   IDEA: { label: "Idea", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200" },
@@ -166,20 +167,14 @@ export default function PublicCalendarPage({ params }: { params: { shareToken: s
   const daysInMonth = getDaysInMonth(currentMonth);
   const firstDayOfWeek = getDay(startOfMonth(currentMonth));
 
-  // Organize posts by day
-  const postsByDay: Record<number, any[]> = {};
+  // Organize posts by date key (yyyy-MM-dd)
+  const postsByDay: Record<string, any[]> = {};
   (data.posts ?? []).forEach((p) => {
     if (p.scheduledAt) {
-      const cleanDate = p.scheduledAt.split("T")[0];
-      const postDate = new Date(p.scheduledAt);
-      if (
-        postDate.getFullYear() === currentMonth.getFullYear() &&
-        postDate.getMonth() === currentMonth.getMonth()
-      ) {
-        const dayPart = Number(cleanDate.split("-")[2]);
-        const day = !isNaN(dayPart) ? dayPart : postDate.getUTCDate();
-        if (!postsByDay[day]) postsByDay[day] = [];
-        postsByDay[day]!.push(p);
+      const dateKey = getPostDateKey(p.scheduledAt);
+      if (dateKey) {
+        if (!postsByDay[dateKey]) postsByDay[dateKey] = [];
+        postsByDay[dateKey]!.push(p);
       }
     }
   });
@@ -405,7 +400,8 @@ export default function PublicCalendarPage({ params }: { params: { shareToken: s
             {/* Days of Month */}
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const day = i + 1;
-              const dayPosts = postsByDay[day] ?? [];
+              const dateStr = format(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day), "yyyy-MM-dd");
+              const dayPosts = postsByDay[dateStr] ?? [];
               const hasPosts = dayPosts.length > 0;
 
               return (

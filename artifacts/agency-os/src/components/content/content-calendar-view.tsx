@@ -2,6 +2,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 
+import { getPostDateKey, isPastDate } from "./content-constants";
+
 type Post = {
   id: string;
   title: string;
@@ -86,8 +88,9 @@ export function ContentCalendarView({
         </div>
         <div className="grid grid-cols-7 grid-rows-6 border-b border-slate-800 divide-x divide-y divide-slate-800/80 min-h-[500px]">
           {daysArray.map((cell, idx) => {
+            const cellDateKey = `${cell.date.getFullYear()}-${String(cell.date.getMonth() + 1).padStart(2, "0")}-${String(cell.date.getDate()).padStart(2, "0")}`;
             const dayPosts = localPosts.filter(
-              (p) => p.scheduledAt && isSameDay(new Date(p.scheduledAt), cell.date)
+              (p) => p.scheduledAt && getPostDateKey(p.scheduledAt) === cellDateKey
             );
             return (
               <div
@@ -106,7 +109,7 @@ export function ContentCalendarView({
                   >
                     {cell.date.getDate()}
                   </span>
-                  {cell.isCurrentMonth && canManage && (
+                  {cell.isCurrentMonth && canManage && !isPastDate(cell.date) && (
                     <button
                       type="button"
                       onClick={() => {

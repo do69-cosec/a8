@@ -17,6 +17,7 @@ import {
   Twitter, Globe, X as XIcon, ImageIcon, VideoIcon, FileVideo,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isPastDate, getTodayDateString } from "@/components/content/content-constants";
 
 const PLATFORMS = [
   { id: "INSTAGRAM", label: "Instagram", icon: <Instagram className="h-4 w-4 text-pink-500" />, color: "bg-pink-50 border-pink-200 dark:bg-pink-950/20" },
@@ -202,6 +203,10 @@ export default function HawanHubPage() {
     if (!activeClientId) { toast.error("Select a client first"); return; }
     if (!postCaption.trim()) { toast.error("Write a caption first"); return; }
     if (selectedPlatforms.length === 0) { toast.error("Select at least one platform"); return; }
+    if (postDate && isPastDate(postDate)) {
+      toast.error("Post Date cannot be earlier than today's date. Please select today or a future date.");
+      return;
+    }
     setIsIgniting(true);
     try {
       const res = await fetch("/api/social-accounts/ignite", {
@@ -216,13 +221,13 @@ export default function HawanHubPage() {
           assetsLink: uploadedMedia?.url || undefined,
         }),
       });
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || data.message || "Failed to schedule posts");
       toast.success(`🔥 ${data.created} posts added to Content Calendar!`);
       setPostCaption(""); setPostTitle(""); setPostDate(""); setSelectedPlatforms([]);
       setUploadedMedia(null);
-    } catch {
-      toast.error("Failed to schedule posts");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to schedule posts");
     } finally {
       setIsIgniting(false);
     }
@@ -521,7 +526,7 @@ export default function HawanHubPage() {
                 {/* Schedule date */}
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Schedule Date (optional)</Label>
-                  <Input type="date" value={postDate} onChange={(e) => setPostDate(e.target.value)} className="max-w-xs" />
+                  <Input type="date" min={getTodayDateString()} value={postDate} onChange={(e) => setPostDate(e.target.value)} className="max-w-xs" />
                 </div>
 
                 {/* Platform selection */}

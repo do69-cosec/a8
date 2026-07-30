@@ -19,6 +19,8 @@ import {
   DeadlinesAndContentSection,
 } from "@/components/dashboard/dashboard-admin-sections";
 
+import { getPostDateKey } from "@/components/content/content-constants";
+
 export default function DashboardPage() {
   const { user, token } = useAuth();
   const [, navigate] = useLocation();
@@ -64,9 +66,11 @@ export default function DashboardPage() {
   const postsByDay: Record<string, { platform: string }[]> = {};
   allWeekPosts.forEach((p: any) => {
     if (p.scheduledAt) {
-      const dayKey = format(new Date(p.scheduledAt), "yyyy-MM-dd");
-      if (!postsByDay[dayKey]) postsByDay[dayKey] = [];
-      postsByDay[dayKey]!.push({ platform: p.platform ?? "INSTAGRAM" });
+      const dayKey = getPostDateKey(p.scheduledAt);
+      if (dayKey) {
+        if (!postsByDay[dayKey]) postsByDay[dayKey] = [];
+        postsByDay[dayKey]!.push({ platform: p.platform ?? "INSTAGRAM" });
+      }
     }
   });
 

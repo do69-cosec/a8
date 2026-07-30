@@ -4,8 +4,9 @@ import { contentPostsTable, clientsTable, clientCalendarSharesTable } from "@wor
 import { eq, and } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
-import { sanitizeAndValidate, isValidUUID } from "../lib/validation";
+import { sanitizeAndValidate, isValidUUID, isPastDate } from "../lib/validation";
 import { requirePermission } from "../middleware/auth";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -17,7 +18,7 @@ function sanitizeContentPost(body: any, isUpdate = false) {
       platform: ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "X", "TIKTOK", "YOUTUBE", "PINTEREST", "TWITTER"],
       contentType: ["POST", "REEL", "STORY", "CAROUSEL", "VIDEO", "SHORTS"],
       status: ["IDEA", "SCRIPTING", "DESIGNING", "PRODUCTION", "IN_REVIEW", "ADMIN_APPROVED", "SCHEDULED", "PUBLISHED", "SCHEDULING", "POSTED"],
-      approvalStatus: ["PENDING", "APPROVED", "REJECTED"],
+      approvalStatus: ["PENDING", "APPROVED", "REJECTED", "NEEDS_CHANGES"],
     }
   });
 }
@@ -31,6 +32,7 @@ const CONTENT_COLUMNS = {
   description: contentPostsTable.description,
   referenceUrl: contentPostsTable.referenceUrl,
   assetsLink: contentPostsTable.assetsLink,
+  mediaUrls: contentPostsTable.mediaUrls,
   scheduledAt: contentPostsTable.scheduledAt,
   shootDate: contentPostsTable.shootDate,
   clientId: contentPostsTable.clientId,
@@ -40,6 +42,10 @@ const CONTENT_COLUMNS = {
   ideation: contentPostsTable.ideation,
   format: contentPostsTable.format,
   needsRevision: contentPostsTable.needsRevision,
+  approvalStatus: contentPostsTable.approvalStatus,
+  approvedBy: contentPostsTable.approvedBy,
+  approvedAt: contentPostsTable.approvedAt,
+  rejectionNote: contentPostsTable.rejectionNote,
   referenceLinks: contentPostsTable.referenceLinks,
   customProperties: contentPostsTable.customProperties,
   comments: contentPostsTable.comments,
@@ -59,20 +65,90 @@ router.get("/", requirePermission("content.view"), asyncHandler(async (req, res)
 router.post("/", requirePermission("content.create"), asyncHandler(async (req, res) => {
   const { id: _id, createdAt: _ts, ...body } = req.body;
   const sanitized = sanitizeContentPost(body, false);
+
+  if (sanitized.scheduledAt && isPastDate(sanitized.scheduledAt)) {
+    throw createError("Post Date cannot be earlier than today's date. Please select today or a future date.", 400);
+  }
+  if (sanitized.shootDate && isPastDate(sanitized.shootDate)) {
+    throw createError("Shoot Date cannot be earlier than today's date. Please select today or a future date.", 400);
+  }
+
   const [row] = await db.insert(contentPostsTable).values(sanitized).returning();
   return res.status(201).json(row);
 }));
 
 router.patch("/:id", requirePermission("content.edit"), asyncHandler(async (req, res) => {
+  const contentId = req.params.id as string;
   const { id: _id, createdAt: _ts, ...body } = req.body;
   const sanitized = sanitizeContentPost(body, true);
-  const [row] = await db
-    .update(contentPostsTable)
-    .set(sanitized)
-    .where(eq(contentPostsTable.id, (req.params.id as string)))
-    .returning();
-  if (!row) throw createError("Not found", 404);
-  return res.json(row);
+
+  const [existing] = await db
+    .select({ scheduledAt: contentPostsTable.scheduledAt, shootDate: contentPostsTable.shootDate })
+    .from(contentPostsTable)
+    .where(eq(contentPostsTable.id, contentId));
+
+  if (!existing) {
+    throw createError("Not found", 404);
+  }
+
+  if (
+    sanitized.scheduledAt !== undefined &&
+    sanitized.scheduledAt !== existing.scheduledAt &&
+    isPastDate(sanitized.scheduledAt)
+  ) {
+    throw createError("Post Date cannot be earlier than today's date. Please select today or a future date.", 400);
+  }
+
+  if (
+    sanitized.shootDate !== undefined &&
+    sanitized.shootDate !== existing.shootDate &&
+    isPastDate(sanitized.shootDate)
+  ) {
+    throw createError("Shoot Date cannot be earlier than today's date. Please select today or a future date.", 400);
+  }
+
+  logger.info({
+    contentId,
+    revisionStatus: sanitized.needsRevision,
+    approvalStatus: sanitized.approvalStatus,
+    requestPayload: body,
+  }, "[Content API] Updating content post revision status / payload");
+
+  try {
+    const [row] = await db
+      .update(contentPostsTable)
+      .set(sanitized)
+      .where(eq(contentPostsTable.id, contentId))
+      .returning();
+
+    if (!row) {
+      logger.error({
+        contentId,
+        revisionStatus: sanitized.needsRevision,
+        requestPayload: body,
+        apiResponse: "404 Not Found",
+        dbResult: null,
+      }, "[Content API] Revision update failed: Content post not found");
+      throw createError("Not found", 404);
+    }
+
+    logger.info({
+      contentId,
+      revisionStatus: row.needsRevision,
+      approvalStatus: row.approvalStatus,
+      dbResult: row,
+    }, "[Content API] Content post revision status updated successfully");
+
+    return res.json(row);
+  } catch (err: any) {
+    logger.error({
+      contentId,
+      revisionStatus: sanitized.needsRevision,
+      requestPayload: body,
+      error: err?.message || err,
+    }, "[Content API] Revision update database execution failed");
+    throw err;
+  }
 }));
 
 router.delete("/:id", requirePermission("content.delete"), asyncHandler(async (req, res) => {

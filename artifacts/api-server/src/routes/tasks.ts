@@ -8,6 +8,7 @@ import { createError } from "../middleware/errorHandler";
 import { sanitizeAndValidate } from "../lib/validation";
 import { requirePermission } from "../middleware/auth";
 import { NotificationService } from "../services/notificationService";
+import { logger, notificationLogger } from "../lib/logger";
 
 const requesterTable = alias(usersTable, "requester_users");
 const approvedByTable = alias(usersTable, "approved_by_users");
@@ -32,7 +33,7 @@ function sanitizeTask(body: any, isUpdate = false) {
   }
   return sanitizeAndValidate(body, {
     uuids: ["projectId", "assigneeId", "parentId", "requestedBy", "approvedBy"],
-    dates: ["dueDate", "approvedAt", "requestedAt"],
+    dates: ["startDate", "dueDate", "approvedAt", "requestedAt"],
     enums: {
       status: ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "BLOCKED", "COMPLETED"],
       priority: ["LOW", "MEDIUM", "HIGH", "URGENT"],
@@ -55,8 +56,13 @@ router.get("/", requirePermission("tasks.view"), asyncHandler(async (req, res) =
       projectName: projectsTable.name,
       assigneeId: tasksTable.assigneeId,
       assigneeName: usersTable.name,
+      startDate: tasksTable.startDate,
       dueDate: tasksTable.dueDate,
       description: tasksTable.description,
+      objective: tasksTable.objective,
+      requirements: tasksTable.requirements,
+      deliverables: tasksTable.deliverables,
+      notes: tasksTable.notes,
       approvalStatus: tasksTable.approvalStatus,
       requestedBy: tasksTable.requestedBy,
       requestedByName: requesterTable.name,
@@ -100,15 +106,28 @@ router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res
     sanitized.requestedAt = new Date();
     sanitized.assigneeId = requesterId; // Employees request tasks for themselves
   } else {
-    // Admin created tasks are immediately active and approved
+    // Admin / Manager created tasks are immediately active and approved
     sanitized.approvalStatus = "APPROVED";
     sanitized.requestedBy = requesterId;
     sanitized.requestedAt = new Date();
     sanitized.approvedBy = requesterId;
     sanitized.approvedAt = new Date();
+    if (!sanitized.assigneeId) {
+      sanitized.assigneeId = requesterId;
+    }
   }
 
   const [row] = await db.insert(tasksTable).values({ ...sanitized, createdBy: requesterId }).returning();
+
+  logger.info({
+    taskId: row.id,
+    assigneeId: row.assigneeId,
+    creatorId: row.requestedBy || row.createdBy,
+    approverId: row.approvedBy,
+    currentStatus: null,
+    nextStatus: row.status,
+    approvalDecision: row.approvalStatus,
+  }, "[Task Workflow] Task created");
 
   // Send Notification
   try {
@@ -141,7 +160,7 @@ router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res
       });
     }
   } catch (err) {
-    console.error("Error sending task creation notification:", err);
+    notificationLogger.error({ err }, "Error sending task creation notification");
   }
 
   return res.status(201).json(row);
@@ -161,8 +180,13 @@ router.get("/:id", requirePermission("tasks.view"), asyncHandler(async (req, res
       projectName: projectsTable.name,
       assigneeId: tasksTable.assigneeId,
       assigneeName: usersTable.name,
+      startDate: tasksTable.startDate,
       dueDate: tasksTable.dueDate,
       description: tasksTable.description,
+      objective: tasksTable.objective,
+      requirements: tasksTable.requirements,
+      deliverables: tasksTable.deliverables,
+      notes: tasksTable.notes,
       createdBy: tasksTable.createdBy,
       approvalStatus: tasksTable.approvalStatus,
       requestedBy: tasksTable.requestedBy,
@@ -236,13 +260,23 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
       throw createError("Forbidden: Cannot modify a rejected task request", 403);
     }
   } else {
-    // Admin is modifying/approving
-    // Default assignee to requestedBy if it's currently null and Admin didn't specify another assignee
-    if (sanitized.approvalStatus && sanitized.approvalStatus !== "PENDING") {
-      sanitized.approvedBy = requesterId;
-      sanitized.approvedAt = new Date();
+    // Admin / Manager is modifying/approving
+    if (sanitized.approvalStatus !== "REJECTED") {
+      if (
+        task.approvalStatus === "PENDING" ||
+        sanitized.status === "DONE" ||
+        sanitized.status === "COMPLETED" ||
+        sanitized.approvalStatus === "APPROVED" ||
+        sanitized.approvalStatus === "MODIFIED" ||
+        !sanitized.approvalStatus
+      ) {
+        sanitized.approvalStatus = sanitized.approvalStatus || "APPROVED";
+        sanitized.approvedBy = requesterId;
+        sanitized.approvedAt = new Date();
+      }
+
       if (!sanitized.assigneeId && !task.assigneeId) {
-        sanitized.assigneeId = task.requestedBy || task.createdBy;
+        sanitized.assigneeId = task.requestedBy || task.createdBy || requesterId;
       }
     }
   }
@@ -253,6 +287,16 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
     .where(eq(tasksTable.id, (req.params.id as string)))
     .returning();
   if (!row) throw createError("Not found", 404);
+
+  logger.info({
+    taskId: row.id,
+    assigneeId: row.assigneeId,
+    creatorId: row.requestedBy || row.createdBy,
+    approverId: row.approvedBy,
+    currentStatus: task.status,
+    nextStatus: row.status,
+    approvalDecision: row.approvalStatus,
+  }, "[Task Workflow] Task status/approval updated");
 
   // Process task notifications
   try {
@@ -412,7 +456,7 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
       });
     }
   } catch (err) {
-    console.error("Error triggering task notification:", err);
+    notificationLogger.error({ err }, "Error triggering task notification");
   }
 
   return res.json(row);

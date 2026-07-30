@@ -273,26 +273,29 @@ export function requirePermission(permission: Permission) {
         "attachments.view": "attachments",
       };
 
+      const getModulesList = (val: unknown): string[] => {
+        if (Array.isArray(val)) return val as string[];
+        if (typeof val === "string" && val) {
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return val.split(",").map((s) => s.trim()).filter(Boolean);
+          }
+        }
+        return [];
+      };
+
+      const allowedModulesList = getModulesList(user.allowedModules);
+
       const moduleKey = PERMISSION_TO_MODULE[permission];
       if (moduleKey) {
-        let allowedModulesList: string[] = [];
-        try {
-          allowedModulesList = user.allowedModules ? JSON.parse(user.allowedModules) : [];
-        } catch {
-          allowedModulesList = [];
-        }
         if (!allowedModulesList.includes(moduleKey)) {
           return res.status(403).json({ error: `Forbidden: Module ${moduleKey} is disabled for your account.` });
         }
       }
 
       if (permission === "reports.view") {
-        let allowedModulesList: string[] = [];
-        try {
-          allowedModulesList = user.allowedModules ? JSON.parse(user.allowedModules) : [];
-        } catch {
-          allowedModulesList = [];
-        }
         const hasFinancialModule = allowedModulesList.includes("invoices") ||
                                    allowedModulesList.includes("quotations") ||
                                    allowedModulesList.includes("proposals");

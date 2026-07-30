@@ -27,7 +27,7 @@ export * from "./timeEntries";
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
 export { leadsTable as leads } from "./leads";
-export { projectsTable as projects } from "./projects";
+export { projectsTable as projects, subprojectsTable as subprojects } from "./projects";
 export { tasksTable as tasks } from "./tasks";
 export { contentPostsTable as contentPosts } from "./content";
 export { invoicesTable as invoices } from "./invoices";

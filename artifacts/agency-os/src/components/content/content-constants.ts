@@ -91,14 +91,54 @@ export type PostRecord = {
   clientName?: string | null;
   referenceUrl?: string | null;
   assetsLink?: string | null;
+  mediaUrls?: string[] | null;
   format?: string | null;
   needsRevision?: string | null;
+  approvalStatus?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
   title?: string | null;
   rejectionNote?: string | null;
   customProperties?: { key: string; value: string }[] | null;
   comments?: { id: string; text: string; createdAt: string }[] | null;
   createdAt?: string | null;
 };
+
+export function getPostAttachmentUrl(post: {
+  assetsLink?: string | null;
+  referenceUrl?: string | null;
+  mediaUrls?: string[] | null;
+} | null | undefined): string | null {
+  if (!post) return null;
+  if (post.mediaUrls && Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 && post.mediaUrls[0]) {
+    return post.mediaUrls[0];
+  }
+  if (post.assetsLink && post.assetsLink.trim()) {
+    return post.assetsLink.trim();
+  }
+  if (post.referenceUrl && post.referenceUrl.trim()) {
+    return post.referenceUrl.trim();
+  }
+  return null;
+}
+
+export function triggerFileDownload(url: string, filename?: string) {
+  if (!url) return;
+  const a = document.createElement("a");
+  a.href = url;
+  if (filename) {
+    a.download = filename;
+  } else {
+    const parts = url.split("/");
+    const last = parts[parts.length - 1];
+    a.download = last && last.length > 0 ? last : "media-file";
+  }
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
 
 export type PanelState =
   | { mode: "closed" }
@@ -118,6 +158,7 @@ export function emptyDraft(defaultDate?: string) {
     assetsLink: "",
     format: "",
     needsRevision: false as boolean | string,
+    approvalStatus: "PENDING" as string,
     rejectionNote: "",
     customProperties: [] as { key: string; value: string }[],
     comments: [] as { id: string; text: string; createdAt: string }[],
@@ -127,4 +168,56 @@ export function emptyDraft(defaultDate?: string) {
 export function buildShareUrl(shareToken: string) {
   const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
   return `${window.location.origin}${base}/content-calendar/share/${shareToken}`;
+}
+
+export function getPostDateKey(scheduledAt: string | Date | null | undefined): string | null {
+  if (!scheduledAt) return null;
+  if (typeof scheduledAt === "string") {
+    const datePart = scheduledAt.split("T")[0];
+    if (datePart && /^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+      return datePart;
+    }
+  }
+  const d = new Date(scheduledAt);
+  if (isNaN(d.getTime())) return null;
+  const year = d.getUTCFullYear();
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function getTodayDateString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function isPastDate(val: string | Date | null | undefined): boolean {
+  if (!val) return false;
+  let targetDate: Date;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (!trimmed) return false;
+    const datePart = trimmed.split("T")[0];
+    const parts = datePart.split("-");
+    if (parts.length === 3) {
+      targetDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    } else {
+      targetDate = new Date(trimmed);
+    }
+  } else if (val instanceof Date) {
+    targetDate = new Date(val);
+  } else {
+    targetDate = new Date(val);
+  }
+
+  if (isNaN(targetDate.getTime())) return false;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  targetDate.setHours(0, 0, 0, 0);
+
+  return targetDate.getTime() < today.getTime();
 }

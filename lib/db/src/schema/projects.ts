@@ -33,6 +33,32 @@ export const projectsTable = pgTable("projects", {
   index("projects_status_idx").on(table.status),
 ]);
 
+export const subprojectsTable = pgTable("subprojects", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  projectId: text("project_id").notNull().references(() => projectsTable.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  status: text("status").default("NOT_STARTED"),
+  priority: text("priority").default("MEDIUM"),
+  description: text("description"),
+  objective: text("objective"),
+  requirements: text("requirements"),
+  deliverables: text("deliverables"),
+  notes: text("notes"),
+  startDate: timestamp("start_date"),
+  dueDate: timestamp("due_date"),
+  assignedTo: text("assigned_to").references(() => usersTable.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  createdBy: text("created_by"),
+  updatedBy: text("updated_by"),
+}, (table) => [
+  index("subprojects_project_id_idx").on(table.projectId),
+]);
+
 export const insertProjectSchema = createInsertSchema(projectsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertProject = z.infer<typeof insertProjectSchema>;
 export type Project = typeof projectsTable.$inferSelect;
+
+export const insertSubprojectSchema = createInsertSchema(subprojectsTable).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertSubproject = z.infer<typeof insertSubprojectSchema>;
+export type Subproject = typeof subprojectsTable.$inferSelect;

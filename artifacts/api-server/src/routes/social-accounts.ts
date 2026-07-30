@@ -4,7 +4,7 @@ import { clientSocialAccountsTable, contentPostsTable } from "@workspace/db/sche
 import { eq } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
-import { sanitizeAndValidate, isValidUUID } from "../lib/validation";
+import { sanitizeAndValidate, isValidUUID, isPastDate } from "../lib/validation";
 import { requirePermission } from "../middleware/auth";
 
 const router = Router();
@@ -87,6 +87,9 @@ router.post("/ignite", requirePermission("clients.edit"), asyncHandler(async (re
   if (scheduledAt) {
     const parsed = sanitizeAndValidate({ d: scheduledAt }, { textDates: ["d"] });
     validatedScheduledAt = parsed.d;
+    if (isPastDate(validatedScheduledAt)) {
+      throw createError("Post Date cannot be earlier than today's date. Please select today or a future date.", 400);
+    }
   }
 
   const rows = await db

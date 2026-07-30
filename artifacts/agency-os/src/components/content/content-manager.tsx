@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 
 import { ContentForm } from "./content-form";
 import { CAPTION_TEMPLATES } from "./content-types";
+import { isPastDate } from "./content-constants";
 import { ContentDetailDialog } from "./content-detail-dialog";
 import { ContentPublishingOverlay } from "./content-publishing-overlay";
 import { ContentAnalyticsTab } from "./content-analytics-tab";
@@ -267,6 +268,10 @@ export function ContentManager({
     }
     if (!scheduleDate) {
       toast.error("Please pick a schedule date & time.");
+      return;
+    }
+    if (isPastDate(scheduleDate)) {
+      toast.error("Post Date cannot be earlier than today's date. Please select today or a future date.");
       return;
     }
     if (selectedPlatforms.length === 0) {

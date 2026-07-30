@@ -1,8 +1,8 @@
 import { hash } from "bcryptjs";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
-import { logger } from "./logger";
+import { eq, sql } from "drizzle-orm";
+import { logger, dbLogger } from "./logger";
 import { syncAllUsers } from "../services/userService";
 
 interface AdminConfig {
@@ -59,17 +59,66 @@ export async function seedDefaultAdmin(): Promise<void> {
 }
 
 /**
+ * Ensures that the subprojects table exists in the database.
+ */
+export async function ensureSubprojectsTable(): Promise<void> {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS subprojects (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      status TEXT DEFAULT 'NOT_STARTED',
+      priority TEXT DEFAULT 'MEDIUM',
+      description TEXT,
+      objective TEXT,
+      requirements TEXT,
+      deliverables TEXT,
+      notes TEXT,
+      start_date TIMESTAMP WITH TIME ZONE,
+      due_date TIMESTAMP WITH TIME ZONE,
+      assigned_to TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+      created_by TEXT,
+      updated_by TEXT
+    )`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS start_date TIMESTAMP WITH TIME ZONE`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS objective TEXT`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS requirements TEXT`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deliverables TEXT`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS notes TEXT`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS objective TEXT`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS requirements TEXT`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS deliverables TEXT`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS notes TEXT`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS start_date TIMESTAMP WITH TIME ZONE`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS due_date TIMESTAMP WITH TIME ZONE`,
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS assigned_to TEXT`
+  ];
+
+  for (const stmt of statements) {
+    try {
+      await db.execute(sql.raw(stmt));
+    } catch (err) {
+      logger.warn({ err, stmt }, "Bootstrap statement execution warning");
+    }
+  }
+  logger.info("Bootstrap: subprojects table & task/subproject detail columns verified/created successfully.");
+}
+
+/**
  * Main database and service startup initialization workflow.
  * Executes environment checks, admin seeding, and user entity synchronization deterministically.
  */
 export async function bootstrapDatabase(): Promise<void> {
   try {
     verifyEnvironment();
+    await ensureSubprojectsTable();
     await seedDefaultAdmin();
     await syncAllUsers();
-    logger.info("Bootstrap: database initialization completed successfully.");
+    dbLogger.info("Bootstrap: database initialization completed successfully.");
   } catch (err) {
-    logger.error({ err }, "Bootstrap: database initialization failed.");
+    dbLogger.error({ err }, "Bootstrap: database initialization failed.");
     throw err;
   }
 }

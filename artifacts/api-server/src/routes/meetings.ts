@@ -7,6 +7,7 @@ import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { isValidUUID } from "../lib/validation";
 import { NotificationService } from "../services/notificationService";
+import { meetingLogger } from "../lib/logger";
 
 const router = Router();
 
@@ -261,6 +262,18 @@ router.post("/", requirePermission("time.log"), asyncHandler(async (req, res) =>
     });
   }
 
+  meetingLogger.info(
+    {
+      meetingId,
+      title,
+      organizerId: userId,
+      attendeesCount: attendeesToInsert.length,
+      startTime: start,
+      endTime: end,
+    },
+    "Meeting created"
+  );
+
   return res.status(201).json({
     ...newMeeting,
     startTime: newMeeting.startTime.toISOString(),
@@ -382,6 +395,8 @@ router.put("/:id", requirePermission("time.log"), asyncHandler(async (req, res) 
     }
   }
 
+  meetingLogger.info({ meetingId: id, title, updatedBy: userId }, "Meeting updated");
+
   return res.json({
     ...updatedMeeting,
     startTime: updatedMeeting.startTime.toISOString(),
@@ -441,6 +456,8 @@ router.patch("/:id/status", requirePermission("time.log"), asyncHandler(async (r
     });
   }
 
+  meetingLogger.info({ meetingId: id, status, updatedBy: userId }, "Meeting status updated");
+
   return res.json({
     ...updated,
     startTime: updated.startTime.toISOString(),
@@ -485,6 +502,8 @@ router.delete("/:id", requirePermission("time.log"), asyncHandler(async (req, re
       createdBy: userId,
     });
   }
+
+  meetingLogger.info({ meetingId: id, title: existing.title, deletedBy: userId }, "Meeting cancelled/deleted");
 
   return res.json({ success: true, message: "Meeting cancelled" });
 }));

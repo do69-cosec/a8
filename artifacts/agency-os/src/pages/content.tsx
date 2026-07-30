@@ -13,12 +13,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Plus, ChevronLeft, ChevronRight, Calendar, Trash2, Link2,
   Share2, Copy, Check, FileText, CheckCircle2, Clock, AlertTriangle, RotateCcw, Building2,
+  Download, FileX,
 } from "lucide-react";
 import { format, addMonths, subMonths, getDaysInMonth, startOfMonth, getDay } from "date-fns";
 import { cn } from "@/lib/utils";
 import {
-  STATUS_CONFIG, PLATFORM_ICON, DAYS, emptyDraft, buildShareUrl,
-  PostRecord, PanelState,
+  STATUS_CONFIG, PLATFORM_ICON, DAYS, emptyDraft, buildShareUrl, getPostDateKey,
+  PostRecord, PanelState, isPastDate, getPostAttachmentUrl, triggerFileDownload,
 } from "@/components/content/content-constants";
 import { ContentShareDialog } from "@/components/content/content-share-dialog";
 import { ContentPostDrawer } from "@/components/content/content-post-drawer";
@@ -68,7 +69,7 @@ export default function ContentPage() {
         qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
         setPanel({ mode: "closed" });
       },
-      onError: () => toast.error("Failed to create post"),
+      onError: (err: any) => toast.error(err?.response?.data?.message || err?.message || "Failed to create post"),
     },
   });
 
@@ -77,8 +78,9 @@ export default function ContentPage() {
       onSuccess: () => {
         toast.success("Post saved");
         qc.invalidateQueries({ queryKey: getListContentPostsQueryKey() });
+        qc.invalidateQueries({ queryKey: ["listContentPosts"] });
       },
-      onError: () => toast.error("Failed to save"),
+      onError: (err: any) => toast.error(err?.response?.data?.message || err?.message || "Failed to save"),
     },
   });
 
@@ -108,6 +110,10 @@ export default function ContentPage() {
   });
 
   function openCreate(defaultDate?: string) {
+    if (defaultDate && isPastDate(defaultDate)) {
+      toast.error("Cannot schedule content for past dates. Please select today or a future date.");
+      return;
+    }
     setDraft(emptyDraft(defaultDate ?? ""));
     setNewComment("");
     setPanel({ mode: "create", defaultDate });
@@ -127,6 +133,7 @@ export default function ContentPage() {
       assetsLink: freshPost.assetsLink ?? "",
       format: freshPost.format ?? "",
       needsRevision: freshPost.needsRevision === "true",
+      approvalStatus: (freshPost as any).approvalStatus ?? "PENDING",
       rejectionNote: freshPost.rejectionNote ?? "",
       customProperties: freshPost.customProperties ?? [],
       comments: freshPost.comments ?? [],
@@ -135,21 +142,44 @@ export default function ContentPage() {
     setPanel({ mode: "edit", post: freshPost as PostRecord });
   }
 
-  function savePost() {
+  function savePost(overridePayload?: Partial<typeof draft>) {
+    const activeDraft = overridePayload ? { ...draft, ...overridePayload } : draft;
+
+    if (activeDraft.scheduledAt && isPastDate(activeDraft.scheduledAt)) {
+      if (
+        panel.mode === "create" ||
+        (panel.mode === "edit" && activePost && activeDraft.scheduledAt !== activePost.scheduledAt)
+      ) {
+        toast.error("Post Date cannot be earlier than today's date. Please select today or a future date.");
+        return;
+      }
+    }
+
+    if (activeDraft.shootDate && isPastDate(activeDraft.shootDate)) {
+      if (
+        panel.mode === "create" ||
+        (panel.mode === "edit" && activePost && activeDraft.shootDate !== activePost.shootDate)
+      ) {
+        toast.error("Shoot Date cannot be earlier than today's date. Please select today or a future date.");
+        return;
+      }
+    }
+
     const payload = {
-      title: draft.title || undefined,
-      platform: draft.platform,
-      contentType: draft.contentType,
-      status: draft.status,
-      caption: draft.caption || undefined,
-      scheduledAt: draft.scheduledAt || undefined,
-      shootDate: draft.shootDate || undefined,
-      clientId: draft.clientId || undefined,
-      assetsLink: draft.assetsLink || undefined,
-      format: draft.format || undefined,
-      needsRevision: String(draft.needsRevision),
-      customProperties: draft.customProperties.length ? draft.customProperties : undefined,
-      comments: draft.comments.length ? draft.comments : undefined,
+      title: activeDraft.title || undefined,
+      platform: activeDraft.platform,
+      contentType: activeDraft.contentType,
+      status: activeDraft.status,
+      caption: activeDraft.caption || undefined,
+      scheduledAt: activeDraft.scheduledAt || undefined,
+      shootDate: activeDraft.shootDate || undefined,
+      clientId: activeDraft.clientId || undefined,
+      assetsLink: activeDraft.assetsLink || undefined,
+      format: activeDraft.format || undefined,
+      needsRevision: String(activeDraft.needsRevision),
+      approvalStatus: activeDraft.approvalStatus ?? "PENDING",
+      customProperties: activeDraft.customProperties?.length ? activeDraft.customProperties : undefined,
+      comments: activeDraft.comments?.length ? activeDraft.comments : undefined,
     };
     if (panel.mode === "create") {
       createMutation.mutate({ data: payload as any });
@@ -182,14 +212,14 @@ export default function ContentPage() {
     );
   });
 
-  const postsByDay: Record<number, PostRecord[]> = {};
+  const postsByDay: Record<string, PostRecord[]> = {};
   filteredPosts.forEach((p) => {
     if (p.scheduledAt) {
-      const cleanDate = p.scheduledAt.split("T")[0];
-      const dayPart = Number(cleanDate.split("-")[2]);
-      const day = !isNaN(dayPart) ? dayPart : new Date(p.scheduledAt).getUTCDate();
-      if (!postsByDay[day]) postsByDay[day] = [];
-      postsByDay[day]!.push(p as PostRecord);
+      const dateKey = getPostDateKey(p.scheduledAt);
+      if (dateKey) {
+        if (!postsByDay[dateKey]) postsByDay[dateKey] = [];
+        postsByDay[dateKey]!.push(p as PostRecord);
+      }
     }
   });
 
@@ -198,7 +228,7 @@ export default function ContentPage() {
 
   const totalPublished   = (posts ?? []).filter((p) => p.status === "PUBLISHED").length;
   const totalScheduled   = (posts ?? []).filter((p) => p.status === "SCHEDULED").length;
-  const totalNeedsRevision = (posts ?? []).filter((p) => (p as any).needsRevision === "true").length;
+  const totalNeedsRevision = (posts ?? []).filter((p) => (p as any).needsRevision === "true" || (p as any).approvalStatus === "NEEDS_CHANGES").length;
 
   const contentStatChips = [
     { label: "Posts This Month", value: posts?.length ?? 0,  accent: "border-l-primary",     icon: <FileText className="h-4 w-4" /> },
@@ -347,6 +377,7 @@ export default function ContentPage() {
           ) : (
             filteredPosts.map((post) => {
               const sc = STATUS_CONFIG[post.status ?? "IDEA"] ?? STATUS_CONFIG.IDEA;
+              const fileUrl = getPostAttachmentUrl(post);
               return (
                 <div
                   key={post.id}
@@ -383,6 +414,22 @@ export default function ContentPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {fileUrl ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
+                        onClick={() => triggerFileDownload(fileUrl, post.title || "content-media")}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Download
+                      </Button>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground flex items-center gap-1 italic">
+                        <FileX className="h-3 w-3" />
+                        No File
+                      </span>
+                    )}
                     <Button
                       size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive"
                       onClick={() => deleteMutation.mutate({ id: post.id })}
@@ -409,8 +456,8 @@ export default function ContentPage() {
             ))}
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const day = i + 1;
-              const dayPosts = postsByDay[day] ?? [];
               const dateStr = format(new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day), "yyyy-MM-dd");
+              const dayPosts = postsByDay[dateStr] ?? [];
               return (
                 <div
                   key={day}
@@ -424,11 +471,12 @@ export default function ContentPage() {
                   <div className="space-y-0.5">
                     {dayPosts.slice(0, 3).map((p) => {
                       const isRevision = (p as any).needsRevision === "true" || (p as any).approvalStatus === "NEEDS_CHANGES";
+                      const pFileUrl = getPostAttachmentUrl(p);
                       return (
                         <div
                           key={p.id}
                           className={cn(
-                            "flex items-center gap-1 text-[10px] rounded px-1.5 py-0.5 truncate cursor-pointer transition-colors border",
+                            "flex items-center gap-1 text-[10px] rounded px-1.5 py-0.5 truncate cursor-pointer transition-colors border group/item",
                             isRevision
                               ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200 font-semibold"
                               : "bg-primary/10 border-primary/20 hover:bg-primary/20"
@@ -436,7 +484,20 @@ export default function ContentPage() {
                           onClick={(e) => { e.stopPropagation(); openEdit(p); }}
                         >
                           {isRevision ? <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" /> : PLATFORM_ICON[p.platform ?? "INSTAGRAM"]}
-                          <span className="truncate">{p.title ?? p.caption?.slice(0, 20) ?? p.contentType}</span>
+                          <span className="truncate flex-1">{p.title ?? p.caption?.slice(0, 20) ?? p.contentType}</span>
+                          {pFileUrl && (
+                            <button
+                              type="button"
+                              title="Download attached file"
+                              className="p-0.5 text-primary hover:text-primary-foreground hover:bg-primary/30 rounded shrink-0"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                triggerFileDownload(pFileUrl, p.title || "content-media");
+                              }}
+                            >
+                              <Download className="h-3 w-3" />
+                            </button>
+                          )}
                         </div>
                       );
                     })}

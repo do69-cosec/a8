@@ -1,0 +1,27 @@
+{"level":40,"time":"2026-07-30T14:36:54.032Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T14:36:54.043Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T14:37:44.492Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T14:37:44.503Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":30,"time":"2026-07-30T14:47:58.786Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":40,"time":"2026-07-30T15:06:16.928Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:06:16.941Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:13:39.843Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:13:39.855Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:27:36.501Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:27:36.511Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:31:30.707Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T15:31:30.717Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T16:11:48.529Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T16:11:48.541Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T16:17:08.600Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":40,"time":"2026-07-30T16:17:08.614Z","env":"development","category":"auth","email":"invalid@example.com","msg":"Login failure: User not found"}
+{"level":30,"time":"2026-07-30T16:35:27.544Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:21:20.321Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:24:29.861Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:25:06.786Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:26:57.463Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:28:21.133Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:29:28.313Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:45:58.414Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:46:13.662Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-07-30T18:46:25.948Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}

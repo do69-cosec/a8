@@ -1,4 +1,4 @@
-import { pgTable, text, boolean, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, text, boolean, timestamp, jsonb, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -11,7 +11,7 @@ export const usersTable = pgTable("users", {
   systemRole: text("system_role").notNull().default("ACCOUNT_MANAGER"),
   department: text("department"),
   isActive: boolean("is_active").default(true),
-  allowedModules: text("allowed_modules"),
+  allowedModules: jsonb("allowed_modules").$type<string[]>().default([]),
   
   // Audit fields
   createdAt: timestamp("created_at").defaultNow().notNull(),

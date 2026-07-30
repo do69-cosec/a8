@@ -16,6 +16,38 @@ export function isValidUUID(val: string | null | undefined): boolean {
 }
 
 /**
+ * Checks if a given date string or Date object represents a date prior to today.
+ * Today is normalized to 00:00:00.000 in local time.
+ */
+export function isPastDate(val: string | Date | null | undefined): boolean {
+  if (!val) return false;
+  let targetDate: Date;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (!trimmed) return false;
+    const datePart = trimmed.split("T")[0];
+    const parts = datePart.split("-");
+    if (parts.length === 3) {
+      targetDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    } else {
+      targetDate = new Date(trimmed);
+    }
+  } else if (val instanceof Date) {
+    targetDate = new Date(val);
+  } else {
+    targetDate = new Date(val);
+  }
+
+  if (isNaN(targetDate.getTime())) return false;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  targetDate.setHours(0, 0, 0, 0);
+
+  return targetDate.getTime() < today.getTime();
+}
+
+/**
  * Sanitizes and validates standard payload fields before they are written to the database.
  * If any validation fails, it throws a 400 Bad Request error.
  */

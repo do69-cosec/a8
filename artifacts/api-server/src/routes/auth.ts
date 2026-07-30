@@ -6,8 +6,21 @@ import { hash, compare } from "bcryptjs";
 import { signToken, signRefreshToken, verifyRefreshToken } from "../lib/jwt";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
-import { logger } from "../lib/logger";
+import { authLogger } from "../lib/logger";
 import { syncUserEmployeeAndRole } from "../services/userService";
+
+function parseAllowedModules(val: unknown): string[] {
+  if (Array.isArray(val)) return val as string[];
+  if (typeof val === "string" && val) {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return val.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
 
 const router = Router();
 
@@ -29,12 +42,19 @@ router.post("/auth/login", asyncHandler(async (req, res) => {
     .from(usersTable)
     .where(eq(usersTable.email, email));
 
-  if (!user) throw createError("Invalid credentials", 401);
+  if (!user) {
+    authLogger.warn({ email }, "Login failure: User not found");
+    throw createError("Invalid credentials", 401);
+  }
 
   const valid = await compare(password, user.password || "");
-  if (!valid) throw createError("Invalid credentials", 401);
+  if (!valid) {
+    authLogger.warn({ email, userId: user.id }, "Login failure: Invalid password");
+    throw createError("Invalid credentials", 401);
+  }
 
   if (!user.isActive) {
+    authLogger.warn({ email, userId: user.id }, "Login failure: Account deactivated");
     throw createError(
       "Your account has been deactivated. Please contact your administrator.",
       403,
@@ -43,6 +63,8 @@ router.post("/auth/login", asyncHandler(async (req, res) => {
 
   const token = signToken(user.id);
   const refreshToken = signRefreshToken(user.id);
+
+  authLogger.info({ userId: user.id, email: user.email, role: user.role }, "Login success");
 
   return res.json({
     token,
@@ -53,7 +75,7 @@ router.post("/auth/login", asyncHandler(async (req, res) => {
       email: user.email,
       role: user.role,
       systemRole: user.systemRole,
-      allowedModules: user.allowedModules ? JSON.parse(user.allowedModules) : [],
+      allowedModules: parseAllowedModules(user.allowedModules),
     },
   });
 }));
@@ -71,6 +93,7 @@ router.post("/auth/refresh", asyncHandler(async (req, res) => {
   }
 
   if (!refreshToken || typeof refreshToken !== "string") {
+    authLogger.warn("Token refresh failure: Missing refresh token");
     throw createError("Refresh token is required", 400);
   }
 
@@ -78,7 +101,7 @@ router.post("/auth/refresh", asyncHandler(async (req, res) => {
   try {
     payload = verifyRefreshToken(refreshToken);
   } catch (err: any) {
-    logger.warn(`Refresh token validation failed: ${err.message}`);
+    authLogger.warn(`Token refresh failure: ${err.message}`);
     throw createError("Invalid or expired refresh token", 401);
   }
 
@@ -98,10 +121,12 @@ router.post("/auth/refresh", asyncHandler(async (req, res) => {
     .where(eq(usersTable.id, userId));
 
   if (!user) {
+    authLogger.warn({ userId }, "Token refresh failure: User not found");
     throw createError("Invalid or expired refresh token", 401);
   }
 
   if (!user.isActive) {
+    authLogger.warn({ userId, email: user.email }, "Token refresh failure: Account deactivated");
     throw createError(
       "Your account has been deactivated. Please contact your administrator.",
       403,
@@ -110,6 +135,8 @@ router.post("/auth/refresh", asyncHandler(async (req, res) => {
 
   const newToken = signToken(user.id);
   const newRefreshToken = signRefreshToken(user.id);
+
+  authLogger.info({ userId: user.id, email: user.email }, "Token refresh success");
 
   return res.json({
     token: newToken,
@@ -120,7 +147,7 @@ router.post("/auth/refresh", asyncHandler(async (req, res) => {
       email: user.email,
       role: user.role,
       systemRole: user.systemRole,
-      allowedModules: user.allowedModules ? JSON.parse(user.allowedModules) : [],
+      allowedModules: parseAllowedModules(user.allowedModules),
     },
   });
 }));

@@ -54,7 +54,13 @@ if (databaseUrl) {
   process.env.DATABASE_URL = cleanUrl;
 }
 
-const useAlaSql = process.env.USE_ALASQL === "true" || !databaseUrl;
+let forceAlaSqlFallback = false;
+
+function isAlaSqlMode(): boolean {
+  return process.env.USE_ALASQL === "true" || !databaseUrl || forceAlaSqlFallback || (checkDone && !isConnected);
+}
+
+const useAlaSql = isAlaSqlMode();
 
 if (databaseUrl && !useAlaSql) {
   try {
@@ -413,18 +419,23 @@ async function checkDatabaseConnection(): Promise<boolean> {
         try { await testClient.end(); } catch (_) {}
         console.warn("[AI Studio] Real PostgreSQL query test failed (" + (queryErr?.message || queryErr) + "). Falling back to local AlaSQL.");
         isConnected = false;
+        forceAlaSqlFallback = true;
       }
     } else {
       console.warn("[AI Studio] Real PostgreSQL database is not reachable. Falling back to local AlaSQL.");
       isConnected = false;
+      forceAlaSqlFallback = true;
     }
   } catch (err) {
     console.warn("[AI Studio] Database connection check failed. Falling back to local AlaSQL.");
     isConnected = false;
+    forceAlaSqlFallback = true;
   }
 
   return isConnected;
 }
+
+checkDatabaseConnection().catch(() => {});
 
 // Establish real or mock pool
 let poolConnectionString = databaseUrl || "postgresql://localhost:5432/agency_os";
@@ -467,14 +478,15 @@ pool.on("error", (err) => {
 let activePoolInstance: any = null;
 
 async function getActivePool() {
-  if (activePoolInstance) {
+  if (isAlaSqlMode()) {
+    if (!activePoolInstance || !(activePoolInstance instanceof AlaSqlPool)) {
+      activePoolInstance = new AlaSqlPool();
+      loadDatabase();
+    }
     return activePoolInstance;
   }
 
-  if (useAlaSql) {
-    activePoolInstance = new AlaSqlPool();
-    loadDatabase();
-  } else {
+  if (!activePoolInstance) {
     activePoolInstance = pool;
   }
   return activePoolInstance;
@@ -501,7 +513,7 @@ pool.query = function(sql: any, params?: any, cb?: any) {
     }
   }
 
-  if (!useAlaSql) {
+  if (!isAlaSqlMode()) {
     const handleErr = (err: any) => {
       if (err) {
         console.error("[PostgreSQL Query Error]:", err.message || err, "\nSQL:", typeof queryObj === "object" ? queryObj.text : queryObj);
@@ -541,7 +553,7 @@ pool.query = function(sql: any, params?: any, cb?: any) {
 } as any;
 
 pool.connect = function(cb?: any) {
-  if (!useAlaSql) {
+  if (!isAlaSqlMode()) {
     if (cb) {
       return originalConnect(cb);
     }

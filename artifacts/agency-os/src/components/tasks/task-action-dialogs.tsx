@@ -75,7 +75,7 @@ export function TaskActionDialogs({
     <>
       {/* ADMIN ADD/CREATE DIALOG */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New Task</DialogTitle>
           </DialogHeader>
@@ -90,7 +90,7 @@ export function TaskActionDialogs({
               }}
             />
             <div className="space-y-1.5">
-              <Label>Title</Label>
+              <Label>Title *</Label>
               <Input {...register("title", { required: "Required" })} placeholder="Task title" />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -146,13 +146,35 @@ export function TaskActionDialogs({
                 )} />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>Due Date</Label>
-              <Input {...register("dueDate")} type="date" />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Start Date</Label>
+                <Input {...register("startDate")} type="date" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Due Date</Label>
+                <Input {...register("dueDate")} type="date" />
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label>Description</Label>
-              <Textarea {...register("description")} rows={3} placeholder="Task details..." />
+              <Textarea {...register("description")} rows={2} placeholder="Task details..." />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Objective</Label>
+              <Textarea {...register("objective")} rows={2} placeholder="Core goal or objective..." />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Requirements</Label>
+              <Textarea {...register("requirements")} rows={2} placeholder="Key requirements..." />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Deliverables</Label>
+              <Textarea {...register("deliverables")} rows={2} placeholder="Expected deliverables..." />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notes</Label>
+              <Textarea {...register("notes")} rows={2} placeholder="Additional notes..." />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
@@ -193,13 +215,13 @@ export function TaskActionDialogs({
 
       {/* ADMIN MODIFY & APPROVE DIALOG */}
       <Dialog open={modifyDialogOpen} onOpenChange={setModifyDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Modify & Approve Task Request</DialogTitle>
           </DialogHeader>
           <form onSubmit={onConfirmModify} className="space-y-4 mt-2">
             <div className="space-y-1.5">
-              <Label>Title</Label>
+              <Label>Title *</Label>
               <Input name="title" defaultValue={selectedTaskForAction?.title || ""} required />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -247,13 +269,35 @@ export function TaskActionDialogs({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>Due Date</Label>
-              <Input name="dueDate" type="date" defaultValue={selectedTaskForAction?.dueDate ? selectedTaskForAction.dueDate.split("T")[0] : ""} />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Start Date</Label>
+                <Input name="startDate" type="date" defaultValue={selectedTaskForAction?.startDate ? selectedTaskForAction.startDate.split("T")[0] : ""} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Due Date</Label>
+                <Input name="dueDate" type="date" defaultValue={selectedTaskForAction?.dueDate ? selectedTaskForAction.dueDate.split("T")[0] : ""} />
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label>Description</Label>
-              <Textarea name="description" rows={3} defaultValue={selectedTaskForAction?.description || ""} />
+              <Textarea name="description" rows={2} defaultValue={selectedTaskForAction?.description || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Objective</Label>
+              <Textarea name="objective" rows={2} defaultValue={selectedTaskForAction?.objective || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Requirements</Label>
+              <Textarea name="requirements" rows={2} defaultValue={selectedTaskForAction?.requirements || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Deliverables</Label>
+              <Textarea name="deliverables" rows={2} defaultValue={selectedTaskForAction?.deliverables || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notes</Label>
+              <Textarea name="notes" rows={2} defaultValue={selectedTaskForAction?.notes || ""} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setModifyDialogOpen(false)}>Cancel</Button>
@@ -265,13 +309,13 @@ export function TaskActionDialogs({
 
       {/* ADMIN EDIT EXISTING TASK DIALOG */}
       <Dialog open={adminEditDialogOpen} onOpenChange={setAdminEditDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Task</DialogTitle>
           </DialogHeader>
           <form onSubmit={onConfirmAdminEdit} className="space-y-4 mt-2">
             <div className="space-y-1.5">
-              <Label>Title</Label>
+              <Label>Title *</Label>
               <Input name="title" defaultValue={selectedTaskForAction?.title || ""} required />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -319,13 +363,35 @@ export function TaskActionDialogs({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>Due Date</Label>
-              <Input name="dueDate" type="date" defaultValue={selectedTaskForAction?.dueDate ? selectedTaskForAction.dueDate.split("T")[0] : ""} />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Start Date</Label>
+                <Input name="startDate" type="date" defaultValue={selectedTaskForAction?.startDate ? selectedTaskForAction.startDate.split("T")[0] : ""} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Due Date</Label>
+                <Input name="dueDate" type="date" defaultValue={selectedTaskForAction?.dueDate ? selectedTaskForAction.dueDate.split("T")[0] : ""} />
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label>Description</Label>
-              <Textarea name="description" rows={3} defaultValue={selectedTaskForAction?.description || ""} />
+              <Textarea name="description" rows={2} defaultValue={selectedTaskForAction?.description || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Objective</Label>
+              <Textarea name="objective" rows={2} defaultValue={selectedTaskForAction?.objective || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Requirements</Label>
+              <Textarea name="requirements" rows={2} defaultValue={selectedTaskForAction?.requirements || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Deliverables</Label>
+              <Textarea name="deliverables" rows={2} defaultValue={selectedTaskForAction?.deliverables || ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notes</Label>
+              <Textarea name="notes" rows={2} defaultValue={selectedTaskForAction?.notes || ""} />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAdminEditDialogOpen(false)}>Cancel</Button>
