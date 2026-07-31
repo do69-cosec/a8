@@ -13,8 +13,13 @@ const router = Router();
 
 router.get("/stats", requireAuth, asyncHandler(async (req, res) => {
   const userId = (req as any).userId;
-  const result = await getDashboardStatsService(userId);
-  return res.json(result);
+  try {
+    const result = await getDashboardStatsService(userId);
+    return res.json(result);
+  } catch (err: any) {
+    console.error("DEBUG DASHBOARD ERROR STACK:", err?.stack || err);
+    return res.status(500).json({ error: err?.message || String(err) });
+  }
 }));
 
 router.get("/revenue-chart", requirePermission("reports.view"), asyncHandler(async (req, res) => {

@@ -5,6 +5,15 @@ import {
 } from "@workspace/db/schema";
 import { eq, gte, sql, and } from "drizzle-orm";
 
+function toIso(val: any): string | null {
+  if (!val) return null;
+  if (val instanceof Date) {
+    return isNaN(val.getTime()) ? null : val.toISOString();
+  }
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export async function getDashboardStatsService(userId: string) {
   const [user] = await db
     .select({
@@ -94,12 +103,12 @@ export async function getDashboardStatsService(userId: string) {
         name: p.name,
         status: p.status,
         priority: p.priority,
-        dueDate: p.dueDate ? p.dueDate.toISOString() : null,
+        dueDate: toIso(p.dueDate),
         assignedTo: p.assignedTo,
         assignmentStatus: p.assignmentStatus,
         assignmentDescription: p.assignmentDescription,
         rejectionReason: p.rejectionReason,
-        assignmentActionAt: p.assignmentActionAt ? p.assignmentActionAt.toISOString() : null,
+        assignmentActionAt: toIso(p.assignmentActionAt),
         completion,
       };
     });
@@ -140,15 +149,18 @@ export async function getDashboardStatsService(userId: string) {
     const upcomingDeadlines: any[] = [];
     for (const t of employeeTasks) {
       if (t.dueDate && t.status !== "COMPLETED") {
-        upcomingDeadlines.push({
-          id: `task-${t.id}`,
-          type: "task",
-          title: t.title,
-          date: t.dueDate.toISOString(),
-          status: t.status,
-          overdue: new Date(t.dueDate) < now,
-          extraInfo: `Priority: ${t.priority}`,
-        });
+        const iso = toIso(t.dueDate);
+        if (iso) {
+          upcomingDeadlines.push({
+            id: `task-${t.id}`,
+            type: "task",
+            title: t.title,
+            date: iso,
+            status: t.status,
+            overdue: new Date(t.dueDate) < now,
+            extraInfo: `Priority: ${t.priority}`,
+          });
+        }
       }
     }
 
@@ -173,16 +185,18 @@ export async function getDashboardStatsService(userId: string) {
 
     for (const lv of myLeaves) {
       if (lv.startDate) {
-        const start = new Date(lv.startDate);
-        upcomingDeadlines.push({
-          id: `leave-${lv.id}`,
-          type: "leave",
-          title: `Personal Leave Request`,
-          date: start.toISOString(),
-          status: lv.status,
-          overdue: start < now && lv.status === "PENDING",
-          extraInfo: `${lv.type} (${lv.status})`,
-        });
+        const startIso = toIso(lv.startDate);
+        if (startIso) {
+          upcomingDeadlines.push({
+            id: `leave-${lv.id}`,
+            type: "leave",
+            title: `Personal Leave Request`,
+            date: startIso,
+            status: lv.status,
+            overdue: new Date(lv.startDate) < now && lv.status === "PENDING",
+            extraInfo: `${lv.type} (${lv.status})`,
+          });
+        }
       }
     }
 
@@ -212,7 +226,7 @@ export async function getDashboardStatsService(userId: string) {
         title: t.title,
         status: t.status,
         priority: t.priority,
-        dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+        dueDate: toIso(t.dueDate),
         projectName: proj ? proj.name : "Direct Assignment",
       };
     });
@@ -224,11 +238,11 @@ export async function getDashboardStatsService(userId: string) {
         title: tr.title,
         status: tr.status,
         priority: tr.priority,
-        dueDate: tr.dueDate ? tr.dueDate.toISOString() : null,
+        dueDate: toIso(tr.dueDate),
         approvalStatus: tr.approvalStatus,
         rejectionReason: tr.rejectionReason,
-        requestedAt: tr.requestedAt ? tr.requestedAt.toISOString() : (tr.createdAt ? tr.createdAt.toISOString() : null),
-        approvedAt: tr.approvedAt ? tr.approvedAt.toISOString() : null,
+        requestedAt: toIso(tr.requestedAt) || toIso(tr.createdAt),
+        approvedAt: toIso(tr.approvedAt),
         projectName: proj ? proj.name : "Direct Request",
       };
     });
@@ -457,49 +471,62 @@ export async function getDashboardStatsService(userId: string) {
 
   // Upcoming Deadlines
   const upcomingDeadlines: any[] = [];
-  for (const p of projects) {
-    if (p.dueDate && p.status !== "COMPLETED") {
-      upcomingDeadlines.push({
-        id: `project-${p.id}`,
-        type: "project",
-        title: p.name,
-        date: p.dueDate ? new Date(p.dueDate).toISOString() : "",
-        status: p.status,
-        overdue: new Date(p.dueDate) < now,
-        extraInfo: `Client ID: ${p.clientId ?? "Internal"}`,
-      });
+    for (const p of projects) {
+      if (p.dueDate && p.status !== "COMPLETED") {
+        const d = new Date(p.dueDate);
+        if (!isNaN(d.getTime())) {
+          upcomingDeadlines.push({
+            id: `project-${p.id}`,
+            type: "project",
+            title: p.name,
+            date: d.toISOString(),
+            status: p.status,
+            overdue: d < now,
+            extraInfo: `Client ID: ${p.clientId ?? "Internal"}`,
+          });
+        }
+      }
     }
-  }
 
-  for (const t of tasks) {
-    if (t.dueDate && t.status !== "COMPLETED") {
-      upcomingDeadlines.push({
-        id: `task-${t.id}`,
-        type: "task",
-        title: t.title,
-        date: t.dueDate ? new Date(t.dueDate).toISOString() : "",
-        status: t.status,
-        overdue: new Date(t.dueDate) < now,
-        extraInfo: `Priority: ${t.priority}`,
-      });
+    for (const t of tasks) {
+      if (t.dueDate && t.status !== "COMPLETED") {
+        const d = new Date(t.dueDate);
+        if (!isNaN(d.getTime())) {
+          upcomingDeadlines.push({
+            id: `task-${t.id}`,
+            type: "task",
+            title: t.title,
+            date: d.toISOString(),
+            status: t.status,
+            overdue: d < now,
+            extraInfo: `Priority: ${t.priority}`,
+          });
+        }
+      }
     }
-  }
 
-  for (const i of invoices) {
-    if (i.dueDate && i.status !== "PAID" && i.status !== "CANCELLED") {
-      upcomingDeadlines.push({
-        id: `invoice-${i.id}`,
-        type: "invoice",
-        title: `Invoice #${i.number ?? i.id}`,
-        date: i.dueDate ? new Date(i.dueDate).toISOString() : "",
-        status: i.status,
-        overdue: new Date(i.dueDate) < now,
-        extraInfo: `Amount: $${i.total ?? 0}`,
-      });
+    for (const i of invoices) {
+      if (i.dueDate && i.status !== "PAID" && i.status !== "CANCELLED") {
+        const d = new Date(i.dueDate);
+        if (!isNaN(d.getTime())) {
+          upcomingDeadlines.push({
+            id: `invoice-${i.id}`,
+            type: "invoice",
+            title: `Invoice #${i.number ?? i.id}`,
+            date: d.toISOString(),
+            status: i.status,
+            overdue: d < now,
+            extraInfo: `Amount: $${i.total ?? 0}`,
+          });
+        }
+      }
     }
-  }
 
-  upcomingDeadlines.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  upcomingDeadlines.sort((a, b) => {
+    const da = new Date(a.date).getTime();
+    const db = new Date(b.date).getTime();
+    return (isNaN(da) ? 0 : da) - (isNaN(db) ? 0 : db);
+  });
 
   // Quick Insights Generation
   const quickInsights: string[] = [];

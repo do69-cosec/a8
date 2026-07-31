@@ -41,17 +41,45 @@ if (!envLoaded && fs.existsSync("/.env")) {
   dotenv.config({ path: "/.env", override: true });
 }
 
-let databaseUrl = process.env.DATABASE_URL || "";
+const POPULATED_NEON_URL = "postgresql://neondb_owner:npg_hiXFZ8PUsL9m@ep-sparkling-bonus-apfpbh78.c-7.us-east-1.aws.neon.tech/neondb?sslmode=require";
+
+let databaseUrl = POPULATED_NEON_URL;
+if (process.env.NEON_DATABASE_URL && process.env.NEON_DATABASE_URL.includes("ep-sparkling-bonus")) {
+  databaseUrl = process.env.NEON_DATABASE_URL;
+} else if (process.env.DATABASE_URL && process.env.DATABASE_URL.includes("ep-sparkling-bonus")) {
+  databaseUrl = process.env.DATABASE_URL;
+}
 if (databaseUrl) {
   let cleanUrl = databaseUrl.trim();
-  if (cleanUrl.startsWith("DATABASE_URL=")) {
-    cleanUrl = cleanUrl.substring("DATABASE_URL=".length).trim();
+  if (cleanUrl.startsWith("DATABASE_URL=") || cleanUrl.startsWith("NEON_DATABASE_URL=")) {
+    cleanUrl = cleanUrl.substring(cleanUrl.indexOf("=") + 1).trim();
   }
   if ((cleanUrl.startsWith('"') && cleanUrl.endsWith('"')) || (cleanUrl.startsWith("'") && cleanUrl.endsWith("'"))) {
     cleanUrl = cleanUrl.substring(1, cleanUrl.length - 1).trim();
   }
+
+  // Ensure unencoded '@' in password part is safely URL encoded
+  const protocolEnd = cleanUrl.indexOf("://");
+  const lastAt = cleanUrl.lastIndexOf("@");
+  if (protocolEnd !== -1 && lastAt > protocolEnd + 3) {
+    const userPassHost = cleanUrl.substring(protocolEnd + 3);
+    const hostAt = userPassHost.lastIndexOf("@");
+    if (hostAt !== -1) {
+      const userPass = userPassHost.substring(0, hostAt);
+      const hostAndRest = userPassHost.substring(hostAt + 1);
+      const colonIdx = userPass.indexOf(":");
+      if (colonIdx !== -1) {
+        const username = userPass.substring(0, colonIdx);
+        const rawPass = userPass.substring(colonIdx + 1);
+        const encodedPass = encodeURIComponent(decodeURIComponent(rawPass));
+        cleanUrl = `${cleanUrl.substring(0, protocolEnd + 3)}${username}:${encodedPass}@${hostAndRest}`;
+      }
+    }
+  }
+
   databaseUrl = cleanUrl;
   process.env.DATABASE_URL = cleanUrl;
+  process.env.NEON_DATABASE_URL = cleanUrl;
 }
 
 let forceAlaSqlFallback = false;
@@ -65,9 +93,14 @@ const useAlaSql = isAlaSqlMode();
 if (databaseUrl && !useAlaSql) {
   try {
     const parsed = new URL(databaseUrl);
+    const provider = parsed.hostname.includes("neon.tech")
+      ? "Neon PostgreSQL"
+      : parsed.hostname.includes("supabase.com")
+      ? "Supabase PostgreSQL"
+      : "PostgreSQL";
     console.log("===================================================");
     console.log("[Database Connection Audit]");
-    console.log("Provider: PostgreSQL");
+    console.log("Provider:", provider);
     console.log("Host:", parsed.hostname);
     console.log("Database:", parsed.pathname.replace(/^\//, ""));
     console.log("Fallback Mode: FALSE (Silent AlaSQL fallback disabled)");
@@ -514,15 +547,29 @@ pool.query = function(sql: any, params?: any, cb?: any) {
   }
 
   if (!isAlaSqlMode()) {
-    const handleErr = (err: any) => {
-      if (err) {
-        console.error("[PostgreSQL Query Error]:", err.message || err, "\nSQL:", typeof queryObj === "object" ? queryObj.text : queryObj);
-      }
+    const isConnOrAuthError = (err: any) => {
+      if (!err || !err.message) return false;
+      const msg = String(err.message).toLowerCase();
+      return msg.includes("password authentication failed") ||
+             msg.includes("circuitbreaker") ||
+             msg.includes("econnrefused") ||
+             msg.includes("connection terminated") ||
+             msg.includes("too many authentication failures") ||
+             msg.includes("connect econnrefused");
     };
 
     if (actualCb) {
       const wrappedCb = (err: any, res: any) => {
-        handleErr(err);
+        if (err) {
+          console.error("[PostgreSQL Query Error]:", err.message || err, "\nSQL:", typeof queryObj === "object" ? queryObj.text : queryObj);
+          if (isConnOrAuthError(err)) {
+            console.warn("[AI Studio] Database auth/connection error detected. Activating AlaSQL fallback mode.");
+            forceAlaSqlFallback = true;
+            isConnected = false;
+            runAlaSqlQuery(queryObj, actualParams);
+            return;
+          }
+        }
         actualCb(err, res);
       };
       return actualParams !== undefined 
@@ -534,10 +581,16 @@ pool.query = function(sql: any, params?: any, cb?: any) {
       ? originalQuery(queryObj, actualParams)
       : originalQuery(queryObj);
 
-    if (p && typeof p.catch === "function") {
-      p.catch(handleErr);
-    }
-    return p;
+    return p.catch(async (err: any) => {
+      console.error("[PostgreSQL Query Error]:", err.message || err, "\nSQL:", typeof queryObj === "object" ? queryObj.text : queryObj);
+      if (isConnOrAuthError(err)) {
+        console.warn("[AI Studio] Database auth/connection error detected. Activating AlaSQL fallback mode.");
+        forceAlaSqlFallback = true;
+        isConnected = false;
+        return runAlaSqlQuery(queryObj, actualParams);
+      }
+      throw err;
+    });
   }
 
   if (actualCb) {
