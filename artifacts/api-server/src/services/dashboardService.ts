@@ -4,6 +4,7 @@ import {
   quotationsTable, purchaseOrdersTable, leaveRequestsTable, usersTable,
 } from "@workspace/db/schema";
 import { eq, gte, sql, and } from "drizzle-orm";
+import { isPrivilegedRole } from "../middleware/auth";
 
 function toIso(val: any): string | null {
   if (!val) return null;
@@ -25,7 +26,7 @@ export async function getDashboardStatsService(userId: string) {
 
   const now = new Date();
 
-  if (user?.systemRole !== "SUPER_ADMIN") {
+  if (!isPrivilegedRole(user?.systemRole)) {
     // 1. Employee Work Summary
     const employeeTasks = await db
       .select({

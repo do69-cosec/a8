@@ -37,20 +37,27 @@ router.get("/", requirePermission("sales.view"), asyncHandler(async (req, res) =
 }));
 
 router.get("/pipeline-summary", requirePermission("sales.view"), asyncHandler(async (req, res) => {
-  const rows = await db
+  const allLeads = await db
     .select({
       stage: leadsTable.stage,
-      count: sql<number>`count(*)::int`,
-      totalValue: sql<number>`coalesce(sum(${leadsTable.value}), 0)::float`,
+      value: leadsTable.value,
     })
-    .from(leadsTable)
-    .groupBy(leadsTable.stage);
+    .from(leadsTable);
 
-  const map = Object.fromEntries(rows.map((r) => [r.stage, r]));
+  const stageCounts: Record<string, number> = {};
+  const stageValues: Record<string, number> = {};
+
+  for (const lead of allLeads) {
+    if (lead.stage) {
+      stageCounts[lead.stage] = (stageCounts[lead.stage] || 0) + 1;
+      stageValues[lead.stage] = (stageValues[lead.stage] || 0) + (Number(lead.value) || 0);
+    }
+  }
+
   const summary = STAGES.map((stage) => ({
     stage,
-    count: map[stage]?.count ?? 0,
-    totalValue: map[stage]?.totalValue ?? 0,
+    count: stageCounts[stage] ?? 0,
+    totalValue: stageValues[stage] ?? 0,
   }));
   return res.json(summary);
 }));

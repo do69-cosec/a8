@@ -6,7 +6,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, gte, sql, and } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
-import { requirePermission, requireAuth } from "../middleware/auth";
+import { requirePermission, requireAuth, isPrivilegedRole } from "../middleware/auth";
 import { getDashboardStatsService } from "../services/dashboardService";
 
 const router = Router();
@@ -29,7 +29,7 @@ router.get("/revenue-chart", requirePermission("reports.view"), asyncHandler(asy
     .from(usersTable)
     .where(eq(usersTable.id, userId));
 
-  if (user?.systemRole !== "SUPER_ADMIN") {
+  if (!isPrivilegedRole(user?.systemRole)) {
     return res.status(403).json({ error: "Forbidden: Employees cannot access financial charts." });
   }
 
@@ -82,7 +82,7 @@ router.get("/project-health", asyncHandler(async (req, res) => {
     .from(usersTable)
     .where(eq(usersTable.id, userId));
 
-  if (user?.systemRole !== "SUPER_ADMIN") {
+  if (!isPrivilegedRole(user?.systemRole)) {
     const employeeTasks = await db
       .select({ projectId: tasksTable.projectId })
       .from(tasksTable)
@@ -243,7 +243,7 @@ router.get("/recent-activity", asyncHandler(async (req, res) => {
     .from(usersTable)
     .where(eq(usersTable.id, userId));
 
-  if (user?.systemRole !== "SUPER_ADMIN") {
+  if (!isPrivilegedRole(user?.systemRole)) {
     const employeeTasks = await db
       .select({
         id: tasksTable.id,

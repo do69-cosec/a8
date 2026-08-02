@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { clientsTable, invoicesTable } from "@workspace/db/schema";
-import { eq, ilike, or, and } from "drizzle-orm";
+import { clientsTable, invoicesTable, projectsTable } from "@workspace/db/schema";
+import { eq, ilike, or, and, inArray } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { sanitizeAndValidate } from "../lib/validation";
@@ -54,6 +54,9 @@ const router = Router();
 
 router.get("/", requirePermission("clients.view"), asyncHandler(async (req, res) => {
   const { search, category } = req.query as Record<string, string>;
+  const userId = (req as any).userId;
+  const systemRole = (req as any).userSystemRole;
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
 
   const conditions = [];
   if (search) {
@@ -66,15 +69,52 @@ router.get("/", requirePermission("clients.view"), asyncHandler(async (req, res)
   }
   if (category) conditions.push(eq(clientsTable.category, category));
 
+  if (!isPrivileged && userId) {
+    // Find client IDs associated with projects assigned to this user
+    const assignedProjects = await db
+      .select({ clientId: projectsTable.clientId })
+      .from(projectsTable)
+      .where(eq(projectsTable.assignedTo, userId));
+
+    const assignedClientIds = assignedProjects
+      .map(p => p.clientId)
+      .filter((id): id is string => Boolean(id));
+
+    if (assignedClientIds.length > 0) {
+      conditions.push(
+        or(
+          eq(clientsTable.assignedTo, userId),
+          inArray(clientsTable.id, assignedClientIds)
+        )
+      );
+    } else {
+      conditions.push(eq(clientsTable.assignedTo, userId));
+    }
+  }
+
   const rows = await db
     .select()
     .from(clientsTable)
     .where(conditions.length ? and(...conditions) : undefined);
 
+  // If not privileged, strip sensitive fields
+  if (!isPrivileged) {
+    const sanitizedRows = rows.map(client => ({
+      ...client,
+      budgetRange: undefined,
+    }));
+    return res.json(sanitizedRows);
+  }
+
   return res.json(rows);
 }));
 
 router.post("/", requirePermission("clients.create"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    throw createError("Forbidden: Employees cannot create clients", 403);
+  }
+
   const { id: _id, createdAt: _ts, ...body } = req.body;
   const sanitized = sanitizeClient(body, false);
   const [row] = await db.insert(clientsTable).values(sanitized).returning();
@@ -82,12 +122,40 @@ router.post("/", requirePermission("clients.create"), asyncHandler(async (req, r
 }));
 
 router.get("/:id", requirePermission("clients.view"), asyncHandler(async (req, res) => {
+  const userId = (req as any).userId;
+  const systemRole = (req as any).userSystemRole;
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
+
   const [row] = await db.select().from(clientsTable).where(eq(clientsTable.id, (req.params.id as string)));
   if (!row) throw createError("Not found", 404);
+
+  if (!isPrivileged && userId) {
+    // Check if client is assigned to user or associated with user's assigned project
+    const assignedProjects = await db
+      .select({ id: projectsTable.id })
+      .from(projectsTable)
+      .where(and(eq(projectsTable.clientId, row.id), eq(projectsTable.assignedTo, userId)));
+
+    const isAssigned = row.assignedTo === userId || assignedProjects.length > 0;
+    if (!isAssigned) {
+      throw createError("Forbidden: You are not assigned to this client", 403);
+    }
+
+    return res.json({
+      ...row,
+      budgetRange: undefined,
+    });
+  }
+
   return res.json(row);
 }));
 
 router.patch("/:id", requirePermission("clients.edit"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    throw createError("Forbidden: Employees cannot edit clients", 403);
+  }
+
   const { id: _id, createdAt: _ts, ...body } = req.body;
   const sanitized = sanitizeClient(body, true);
   const [row] = await db
@@ -100,11 +168,21 @@ router.patch("/:id", requirePermission("clients.edit"), asyncHandler(async (req,
 }));
 
 router.delete("/:id", requirePermission("clients.delete"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    throw createError("Forbidden: Employees cannot delete clients", 403);
+  }
+
   await db.delete(clientsTable).where(eq(clientsTable.id, (req.params.id as string)));
   return res.status(204).send();
 }));
 
 router.post("/:id/recalculate-health", requirePermission("clients.edit"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    throw createError("Forbidden: Employees cannot perform health calculation", 403);
+  }
+
   const clientId = req.params.id as string;
   const [client] = await db.select().from(clientsTable).where(eq(clientsTable.id, clientId));
   if (!client) throw createError("Not found", 404);
@@ -125,6 +203,11 @@ router.post("/:id/recalculate-health", requirePermission("clients.edit"), asyncH
 }));
 
 router.get("/:id/contracts", requirePermission("clients.view"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    return res.json([]); // Hide contract/billing info from non-admin employees
+  }
+
   const invoices = await db
     .select()
     .from(invoicesTable)

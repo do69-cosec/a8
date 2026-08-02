@@ -25,8 +25,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { bootstrapDatabase } from "./lib/bootstrap";
 
-const rawPort = initialPort || process.env["PORT"];
-const port = rawPort ? Number(rawPort) : 3000;
+const port = 3000;
 
 const server = app.listen(port, "0.0.0.0", () => {
   logger.info({ port }, `Server listening on http://0.0.0.0:${port}`);

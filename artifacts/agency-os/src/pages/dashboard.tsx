@@ -27,7 +27,7 @@ export default function DashboardPage() {
   const [chartRange, setChartRange] = useState<string>("6m");
 
   const { data: stats, isLoading: statsLoading, refetch: refetchStats } = useGetDashboardStats();
-  const isEmployee = user?.systemRole !== "SUPER_ADMIN";
+  const isEmployee = user?.systemRole === "EMPLOYEE";
 
   const { data: revenueChart, isLoading: chartLoading } = useQuery<{ month: string; amount: number }[]>({
     queryKey: ["revenue-chart", chartRange],

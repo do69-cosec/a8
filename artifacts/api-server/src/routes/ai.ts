@@ -1,22 +1,76 @@
 import { Router } from "express";
+import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 
 const router = Router();
 
-let client: OpenAI | null = null;
-function getClient(): OpenAI {
-  if (!process.env.OPENAI_API_KEY) {
-    throw createError(
-      "AI assistant is not configured. Add an OPENAI_API_KEY secret to enable it.",
-      503,
-    );
+let openaiClient: OpenAI | null = null;
+let geminiClient: GoogleGenAI | null = null;
+
+async function generateWithAI(systemPrompt: string, userPrompt: string): Promise<string> {
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const openaiKey = process.env.OPENAI_API_KEY;
+
+  if (geminiKey) {
+    if (!geminiClient) {
+      geminiClient = new GoogleGenAI({
+        apiKey: geminiKey,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
+    }
+    const modelsToTry = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3-flash-preview"];
+    let lastError: unknown = null;
+    for (const model of modelsToTry) {
+      try {
+        const response = await geminiClient.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction: systemPrompt,
+            responseMimeType: "application/json",
+            temperature: 0.4,
+            maxOutputTokens: 1200,
+          },
+        });
+        if (response.text) {
+          return response.text.trim();
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (lastError && !openaiKey) {
+      throw createError(`Gemini generation failed: ${lastError instanceof Error ? lastError.message : String(lastError)}`, 500);
+    }
   }
-  if (!client) {
-    client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+  if (openaiKey) {
+    if (!openaiClient) {
+      openaiClient = new OpenAI({ apiKey: openaiKey });
+    }
+    const completion = await openaiClient.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.4,
+      max_tokens: 1200,
+    });
+    return completion.choices[0]?.message?.content?.trim() || "{}";
   }
-  return client;
+
+  throw createError(
+    "AI assistant is not configured. Add a GEMINI_API_KEY or OPENAI_API_KEY environment variable to enable it.",
+    503,
+  );
 }
 
 const FILL_FORM_SCHEMAS: Record<string, { prompt: string; schema: string }> = {
@@ -113,19 +167,7 @@ router.post(
 
     const { prompt: systemPrompt } = FILL_FORM_SCHEMAS[context];
 
-    const openai = getClient();
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: prompt },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.4,
-      max_tokens: 1200,
-    });
-
-    const raw = completion.choices[0]?.message?.content?.trim() || "{}";
+    const raw = await generateWithAI(systemPrompt, prompt);
     let fields: Record<string, unknown> = {};
     try {
       fields = JSON.parse(raw);

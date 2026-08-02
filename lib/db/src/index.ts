@@ -41,14 +41,9 @@ if (!envLoaded && fs.existsSync("/.env")) {
   dotenv.config({ path: "/.env", override: true });
 }
 
-const POPULATED_NEON_URL = "postgresql://neondb_owner:npg_hiXFZ8PUsL9m@ep-sparkling-bonus-apfpbh78.c-7.us-east-1.aws.neon.tech/neondb?sslmode=require";
+const POPULATED_NEON_URL = "postgresql://postgres:agency_123management@db.dndbbrhkrffxkvqiiujw.supabase.co:5432/postgres";
 
-let databaseUrl = POPULATED_NEON_URL;
-if (process.env.NEON_DATABASE_URL && process.env.NEON_DATABASE_URL.includes("ep-sparkling-bonus")) {
-  databaseUrl = process.env.NEON_DATABASE_URL;
-} else if (process.env.DATABASE_URL && process.env.DATABASE_URL.includes("ep-sparkling-bonus")) {
-  databaseUrl = process.env.DATABASE_URL;
-}
+let databaseUrl = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || POPULATED_NEON_URL;
 if (databaseUrl) {
   let cleanUrl = databaseUrl.trim();
   if (cleanUrl.startsWith("DATABASE_URL=") || cleanUrl.startsWith("NEON_DATABASE_URL=")) {
@@ -83,6 +78,8 @@ if (databaseUrl) {
 }
 
 let forceAlaSqlFallback = false;
+let isConnected = true;
+let checkDone = false;
 
 function isAlaSqlMode(): boolean {
   return process.env.USE_ALASQL === "true" || !databaseUrl || forceAlaSqlFallback || (checkDone && !isConnected);
@@ -399,9 +396,6 @@ class AlaSqlClient {
   }
   release() {}
 }
-
-let isConnected = false;
-let checkDone = false;
 
 // Async reachability check
 async function checkDatabaseConnection(): Promise<boolean> {

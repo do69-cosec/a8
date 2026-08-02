@@ -28,6 +28,7 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
+    "@google/genai": "^2.15.0",
     "alasql": "^4.17.3",
     "dotenv": "^17.4.2",
     "drizzle-zod": "^0.8.3",

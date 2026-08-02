@@ -1,6 +1,7 @@
 import { pgTable, text, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { usersTable } from "./users";
 
 export const clientsTable = pgTable("clients", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -26,6 +27,7 @@ export const clientsTable = pgTable("clients", {
   budgetRange: text("budget_range"),
   logoUrl: text("logo_url"),
   onboardingDate: text("onboarding_date"),
+  assignedTo: text("assigned_to").references(() => usersTable.id, { onDelete: "set null" }),
   
   // Audit fields
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -36,6 +38,7 @@ export const clientsTable = pgTable("clients", {
 }, (table) => [
   index("clients_company_name_idx").on(table.companyName),
   index("clients_category_idx").on(table.category),
+  index("clients_assigned_to_idx").on(table.assignedTo),
 ]);
 
 export const insertClientSchema = createInsertSchema(clientsTable).omit({ id: true, createdAt: true, updatedAt: true });

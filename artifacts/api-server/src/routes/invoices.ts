@@ -42,17 +42,31 @@ const invoiceSyncConfig = {
 };
 
 router.get("/financial-summary", requirePermission("invoices.view"), asyncHandler(async (req, res) => {
-  const [
-    [{ totalRevenue, paidCount }],
-    [{ outstanding }],
-    [{ overdue }],
-    [{ invoiceCount }],
-  ] = await Promise.all([
-    db.select({ totalRevenue: sql<number>`coalesce(sum(total),0)::float`, paidCount: sql<number>`count(*)::int` }).from(invoicesTable).where(eq(invoicesTable.status, "PAID")),
-    db.select({ outstanding: sql<number>`coalesce(sum(total),0)::float` }).from(invoicesTable).where(sql`status in ('SENT','VIEWED')`),
-    db.select({ overdue: sql<number>`coalesce(sum(total),0)::float` }).from(invoicesTable).where(eq(invoicesTable.status, "OVERDUE")),
-    db.select({ invoiceCount: sql<number>`count(*)::int` }).from(invoicesTable),
-  ]);
+  const allInvoices = await db
+    .select({
+      status: invoicesTable.status,
+      total: invoicesTable.total,
+    })
+    .from(invoicesTable);
+
+  let totalRevenue = 0;
+  let paidCount = 0;
+  let outstanding = 0;
+  let overdue = 0;
+  const invoiceCount = allInvoices.length;
+
+  for (const inv of allInvoices) {
+    const val = Number(inv.total) || 0;
+    if (inv.status === "PAID") {
+      totalRevenue += val;
+      paidCount += 1;
+    } else if (inv.status === "SENT" || inv.status === "VIEWED") {
+      outstanding += val;
+    } else if (inv.status === "OVERDUE") {
+      overdue += val;
+    }
+  }
+
   return res.json({ totalRevenue, outstanding, overdue, paidCount, invoiceCount });
 }));
 

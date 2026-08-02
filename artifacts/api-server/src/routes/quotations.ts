@@ -59,8 +59,8 @@ const invoiceSyncConfig = {
 };
 
 async function generateQuotationNumber(): Promise<string> {
-  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(quotationsTable);
-  const n = (Number(count) + 1).toString().padStart(5, "0");
+  const rows = await db.select({ id: quotationsTable.id }).from(quotationsTable);
+  const n = (rows.length + 1).toString().padStart(5, "0");
   return `QT-${n}`;
 }
 

@@ -74,7 +74,8 @@ interface ActivityLog {
 
 export default function ClientDetailPage({ id }: { id: string }) {
   const qc = useQueryClient();
-  const { token } = useAuth();
+  const { user, token } = useAuth();
+  const isAdmin = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(user?.systemRole ?? "");
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [activityDialogOpen, setActivityDialogOpen] = useState(false);
@@ -193,6 +194,22 @@ export default function ClientDetailPage({ id }: { id: string }) {
     );
   }
 
+  if (!isAdmin && client.assignedTo !== user?.id) {
+    const isAssignedToProject = (allProjects ?? []).some(p => p.clientId === id && p.assignedTo === user?.id);
+    if (!isAssignedToProject) {
+      return (
+        <div className="p-12 text-center">
+          <AlertCircle className="h-10 w-10 text-destructive mx-auto mb-3" />
+          <h2 className="text-xl font-bold">Access Denied</h2>
+          <p className="text-muted-foreground mt-1">You are not assigned to this client or any of its projects.</p>
+          <Link href="/clients" className="mt-4 inline-block">
+            <Button variant="outline" size="sm">Back to Clients</Button>
+          </Link>
+        </div>
+      );
+    }
+  }
+
   const healthInfo = HEALTH_MAP[client.health ?? "GREEN"] ?? HEALTH_MAP.GREEN;
   const initials = client.companyName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
 
@@ -242,21 +259,23 @@ export default function ClientDetailPage({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2 mt-2">
               <Badge variant="outline" className={healthInfo.className}>{healthInfo.label}</Badge>
               <Badge variant="secondary">{client.category}</Badge>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
-                onClick={() => recalcHealthMutation.mutate()}
-                disabled={recalcHealthMutation.isPending}
-                title="Auto-calculate health from invoice history"
-              >
-                {recalcHealthMutation.isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-3 w-3" />
-                )}
-                Recalc Health
-              </Button>
+              {isAdmin && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  onClick={() => recalcHealthMutation.mutate()}
+                  disabled={recalcHealthMutation.isPending}
+                  title="Auto-calculate health from invoice history"
+                >
+                  {recalcHealthMutation.isPending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  Recalc Health
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -365,7 +384,7 @@ export default function ClientDetailPage({ id }: { id: string }) {
 
         {/* Right: Projects + invoices + contracts */}
         <div className="lg:col-span-2 space-y-5">
-          {contracts && contracts.length > 0 && (
+          {isAdmin && contracts && contracts.length > 0 && (
             <Card>
               <CardHeader><CardTitle className="text-base">Content Contracts</CardTitle></CardHeader>
               <CardContent>
@@ -409,34 +428,36 @@ export default function ClientDetailPage({ id }: { id: string }) {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader><CardTitle className="text-base">Recent Invoices</CardTitle></CardHeader>
-            <CardContent>
-              {!invoices || invoices.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4 text-center">No invoices found</p>
-              ) : (
-                <div className="divide-y divide-border">
-                  {invoices.slice(0, 5).map((inv) => {
-                    const s = INV_STATUS_MAP[inv.status ?? "DRAFT"] ?? { label: inv.status, variant: "secondary" as const };
-                    return (
-                      <div key={inv.id} className="py-2.5 flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium">{inv.number}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd MMM yyyy") : "—"}
-                          </p>
+          {isAdmin && (
+            <Card>
+              <CardHeader><CardTitle className="text-base">Recent Invoices</CardTitle></CardHeader>
+              <CardContent>
+                {!invoices || invoices.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-4 text-center">No invoices found</p>
+                ) : (
+                  <div className="divide-y divide-border">
+                    {invoices.slice(0, 5).map((inv) => {
+                      const s = INV_STATUS_MAP[inv.status ?? "DRAFT"] ?? { label: inv.status, variant: "secondary" as const };
+                      return (
+                        <div key={inv.id} className="py-2.5 flex items-center justify-between">
+                          <div>
+                            <p className="text-sm font-medium">{inv.number}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd MMM yyyy") : "—"}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <Badge variant={s.variant} className="text-xs">{s.label}</Badge>
+                            <p className="text-sm font-semibold">₹{inv.total?.toLocaleString("en-IN")}</p>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <Badge variant={s.variant} className="text-xs">{s.label}</Badge>
-                          <p className="text-sm font-semibold">₹{inv.total?.toLocaleString("en-IN")}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 

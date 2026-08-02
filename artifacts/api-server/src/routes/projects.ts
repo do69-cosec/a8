@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { projectsTable, subprojectsTable, clientsTable, usersTable, notifications } from "@workspace/db/schema";
+import { projectsTable, subprojectsTable, clientsTable, usersTable, notifications, projectRequestsTable } from "@workspace/db/schema";
 import { eq, aliasedTable } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
@@ -52,7 +52,11 @@ function sanitizeProject(body: any, isUpdate = false) {
 }
 
 router.get("/", requirePermission("projects.view"), asyncHandler(async (req, res) => {
-  const rows = await db
+  const userId = (req as any).userId;
+  const systemRole = (req as any).userSystemRole;
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
+
+  const query = db
     .select({
       id: projectsTable.id,
       name: projectsTable.name,
@@ -74,10 +78,23 @@ router.get("/", requirePermission("projects.view"), asyncHandler(async (req, res
     .from(projectsTable)
     .leftJoin(clientsTable, eq(projectsTable.clientId, clientsTable.id))
     .leftJoin(assignedUserTable, eq(projectsTable.assignedTo, assignedUserTable.id));
+
+  let rows;
+  if (!isPrivileged && userId) {
+    rows = await query.where(eq(projectsTable.assignedTo, userId));
+  } else {
+    rows = await query;
+  }
+
   return res.json(rows);
 }));
 
 router.post("/", requirePermission("projects.create"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    throw createError("Forbidden: Employees cannot create projects", 403);
+  }
+
   const { id: _id, createdAt: _ts, ...body } = req.body;
   const sanitized = sanitizeProject(body, false);
 
@@ -166,17 +183,21 @@ router.patch("/:id", requirePermission("projects.edit"), asyncHandler(async (req
 
   const requesterId = (req as any).userId;
   const requesterRole = (req as any).userRole;
+  const systemRole = (req as any).userSystemRole;
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
 
-  if (requesterRole === "EMPLOYEE" && project.createdBy !== requesterId && project.assignedTo !== requesterId) {
-    // Check if assigned any tasks in this project
-    const { tasksTable } = await import("@workspace/db/schema");
-    const { and } = await import("drizzle-orm");
-    const tasks = await db
-      .select()
-      .from(tasksTable)
-      .where(and(eq(tasksTable.projectId, req.params.id as string), eq(tasksTable.assigneeId, requesterId)));
-    if (tasks.length === 0) {
-      throw createError("Forbidden: You can only edit projects you created or are assigned to", 403);
+  if (!isPrivileged) {
+    // Employees can only update assignmentStatus (Accepting/Rejecting assignment)
+    const allowedKeys = ["assignmentStatus", "rejectionReason"];
+    const modifiedKeys = Object.keys(body).filter(k => body[k] !== undefined);
+    const hasForbiddenKey = modifiedKeys.some(k => !allowedKeys.includes(k));
+
+    if (hasForbiddenKey) {
+      throw createError("Forbidden: Employees cannot directly edit project details. Please submit a project request.", 403);
+    }
+
+    if (project.assignedTo !== requesterId) {
+      throw createError("Forbidden: You are not assigned to this project.", 403);
     }
   }
 
@@ -404,6 +425,11 @@ router.patch("/:id", requirePermission("projects.edit"), asyncHandler(async (req
 }));
 
 router.delete("/:id", requirePermission("projects.delete"), asyncHandler(async (req, res) => {
+  const systemRole = (req as any).userSystemRole;
+  if (!["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "")) {
+    throw createError("Forbidden: Employees cannot delete projects", 403);
+  }
+
   const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, req.params.id as string));
   const requesterId = (req as any).userId;
 
@@ -551,6 +577,141 @@ router.delete("/:projectId/subprojects/:subprojectId", requirePermission("projec
   await db.delete(subprojectsTable).where(eq(subprojectsTable.id, subprojectId as string));
 
   return res.status(204).send();
+}));
+
+// ==========================================
+// PROJECT REQUEST FEATURE (RESOURCE/MODIFICATION REQUESTS)
+// ==========================================
+
+// Get all project requests (for Admins / Managers) or filtered
+router.get("/requests/all", requirePermission("projects.view"), asyncHandler(async (req, res) => {
+  const requesterId = (req as any).userId;
+  const systemRole = (req as any).userSystemRole;
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
+
+  const requesterUserTable = aliasedTable(usersTable, "requesterUser");
+
+  let query = db
+    .select({
+      id: projectRequestsTable.id,
+      projectId: projectRequestsTable.projectId,
+      projectName: projectsTable.name,
+      requestedBy: projectRequestsTable.requestedBy,
+      requesterName: requesterUserTable.name,
+      requesterEmail: requesterUserTable.email,
+      requestType: projectRequestsTable.requestType,
+      title: projectRequestsTable.title,
+      description: projectRequestsTable.description,
+      status: projectRequestsTable.status,
+      adminNotes: projectRequestsTable.adminNotes,
+      createdAt: projectRequestsTable.createdAt,
+      updatedAt: projectRequestsTable.updatedAt,
+    })
+    .from(projectRequestsTable)
+    .innerJoin(projectsTable, eq(projectRequestsTable.projectId, projectsTable.id))
+    .innerJoin(requesterUserTable, eq(projectRequestsTable.requestedBy, requesterUserTable.id));
+
+  let requests;
+  if (isPrivileged) {
+    requests = await query;
+  } else {
+    requests = await query.where(eq(projectRequestsTable.requestedBy, requesterId));
+  }
+
+  return res.json(requests);
+}));
+
+// Submit project request (Employee or Admin)
+router.post("/:id/requests", requirePermission("projects.view"), asyncHandler(async (req, res) => {
+  const projectId = req.params.id as string;
+  const requesterId = (req as any).userId;
+
+  const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId));
+  if (!project) throw createError("Project not found", 404);
+
+  const { requestType, title, description } = req.body || {};
+  if (!requestType || !description) {
+    throw createError("Request type and description are required", 400);
+  }
+
+  const [newRequest] = await db
+    .insert(projectRequestsTable)
+    .values({
+      projectId,
+      requestedBy: requesterId,
+      requestType,
+      title: title || "Project Modification / Resource Request",
+      description,
+      status: "PENDING",
+    })
+    .returning();
+
+  // Notify super admins
+  await NotificationService.createSystemNotification(
+    "SUPER_ADMIN",
+    "PROJECT_REQUEST",
+    `New project request submitted for "${project.name}": ${title || requestType}`,
+    `/projects?tab=requests`
+  ).catch(() => {});
+
+  return res.status(201).json(newRequest);
+}));
+
+// Get requests for a specific project
+router.get("/:id/requests", requirePermission("projects.view"), asyncHandler(async (req, res) => {
+  const projectId = req.params.id as string;
+  const requesterUserTable = aliasedTable(usersTable, "requesterUser");
+
+  const requests = await db
+    .select({
+      id: projectRequestsTable.id,
+      projectId: projectRequestsTable.projectId,
+      requestedBy: projectRequestsTable.requestedBy,
+      requesterName: requesterUserTable.name,
+      requestType: projectRequestsTable.requestType,
+      title: projectRequestsTable.title,
+      description: projectRequestsTable.description,
+      status: projectRequestsTable.status,
+      adminNotes: projectRequestsTable.adminNotes,
+      createdAt: projectRequestsTable.createdAt,
+      updatedAt: projectRequestsTable.updatedAt,
+    })
+    .from(projectRequestsTable)
+    .innerJoin(requesterUserTable, eq(projectRequestsTable.requestedBy, requesterUserTable.id))
+    .where(eq(projectRequestsTable.projectId, projectId));
+
+  return res.json(requests);
+}));
+
+// Approve or Reject a project request (Admin or Super Admin only)
+router.patch("/requests/:requestId/status", requirePermission("projects.view"), asyncHandler(async (req, res) => {
+  const { requestId } = req.params;
+  const { status, adminNotes } = req.body || {};
+  const systemRole = (req as any).userSystemRole;
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
+
+  if (!isPrivileged) {
+    throw createError("Forbidden: Only administrators can approve or reject project requests", 403);
+  }
+
+  if (!["APPROVED", "REJECTED"].includes(status)) {
+    throw createError("Status must be APPROVED or REJECTED", 400);
+  }
+
+  const [existing] = await db.select().from(projectRequestsTable).where(eq(projectRequestsTable.id, requestId as string));
+  if (!existing) throw createError("Project request not found", 404);
+
+  const [updated] = await db
+    .update(projectRequestsTable)
+    .set({
+      status,
+      adminNotes: adminNotes || null,
+      updatedAt: new Date(),
+    })
+    .where(eq(projectRequestsTable.id, requestId as string))
+    .returning();
+
+  return res.json(updated);
 }));
 
 export default router;

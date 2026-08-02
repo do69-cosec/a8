@@ -5,6 +5,13 @@ import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { asyncHandler } from "../lib/asyncHandler";
 
+export const PRIVILEGED_ROLES = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"] as const;
+
+export function isPrivilegedRole(systemRole?: string | null): boolean {
+  if (!systemRole) return false;
+  return PRIVILEGED_ROLES.includes(systemRole as any);
+}
+
 export type UserRole = "ADMIN" | "EMPLOYEE";
 
 export type Permission =
@@ -116,37 +123,19 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "leave.apply",
     "leave.view",
     "attendance.view",
-    "attendance.manage",
     "time.log",
     "time.view",
     "users.view",
     "attachments.upload",
     "attachments.view",
-    "projects.create",
-    "projects.edit",
     "projects.view",
-    "tasks.create",
-    "tasks.edit",
-    "tasks.delete",
     "tasks.view",
-    "content.create",
-    "content.edit",
-    "content.delete",
+    "tasks.edit",
     "content.view",
-    "invoices.create",
-    "invoices.edit",
     "invoices.view",
-    "quotations.create",
-    "quotations.edit",
     "quotations.view",
-    "proposals.create",
-    "proposals.edit",
     "proposals.view",
-    "sales.create",
-    "sales.edit",
     "sales.view",
-    "clients.create",
-    "clients.edit",
     "clients.view",
     "reports.view",
   ],
@@ -214,7 +203,7 @@ export function requirePermission(permission: Permission) {
 
     (req as any).userSystemRole = user.systemRole;
 
-    const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(user.systemRole ?? "");
+    const isPrivileged = isPrivilegedRole(user.systemRole);
     const role: UserRole = isPrivileged ? "ADMIN" : "EMPLOYEE";
     const permissions = ROLE_PERMISSIONS[role] ?? [];
 

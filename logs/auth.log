@@ -53,3 +53,20 @@
 {"level":30,"time":"2026-07-31T18:12:09.908Z","env":"development","category":"auth","userId":"ac37a4b4-5f86-4dc3-b201-982abd427c7b","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
 {"level":30,"time":"2026-07-31T18:14:16.739Z","env":"development","category":"auth","userId":"ac37a4b4-5f86-4dc3-b201-982abd427c7b","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
 {"level":30,"time":"2026-07-31T18:28:07.162Z","env":"development","category":"auth","userId":"ac37a4b4-5f86-4dc3-b201-982abd427c7b","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-01T06:18:49.938Z","env":"development","category":"auth","userId":"94e1ed38-c43a-4082-a67f-01909483d7f1","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-01T06:57:47.947Z","env":"development","category":"auth","userId":"ac37a4b4-5f86-4dc3-b201-982abd427c7b","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":40,"time":"2026-08-01T07:24:40.993Z","env":"development","category":"auth","email":"admin@agencyos.com","userId":"ac37a4b4-5f86-4dc3-b201-982abd427c7b","msg":"Login failure: Invalid password"}
+{"level":30,"time":"2026-08-01T16:02:37.538Z","env":"development","category":"auth","userId":"be326ed1-379d-4c19-81bf-9ba1d85db915","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-01T16:03:35.028Z","env":"development","category":"auth","userId":"be326ed1-379d-4c19-81bf-9ba1d85db915","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":40,"time":"2026-08-01T16:09:15.917Z","env":"development","category":"auth","email":"admin@agencyos.com","userId":"be326ed1-379d-4c19-81bf-9ba1d85db915","msg":"Login failure: Invalid password"}
+{"level":40,"time":"2026-08-02T09:05:32.255Z","env":"development","category":"auth","email":"admin@agencyos.com","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","msg":"Login failure: Invalid password"}
+{"level":30,"time":"2026-08-02T09:06:13.536Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-02T11:37:19.705Z","env":"development","category":"auth","userId":"8ef40c5f-ad1a-4758-9d8a-af6e0b0edea3","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":40,"time":"2026-08-02T11:49:07.545Z","env":"development","category":"auth","email":"admin@agencyos.com","userId":"8ef40c5f-ad1a-4758-9d8a-af6e0b0edea3","msg":"Login failure: Invalid password"}
+{"level":30,"time":"2026-08-02T11:49:34.560Z","env":"development","category":"auth","userId":"8ef40c5f-ad1a-4758-9d8a-af6e0b0edea3","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-02T11:50:37.320Z","env":"development","category":"auth","userId":"8ef40c5f-ad1a-4758-9d8a-af6e0b0edea3","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-02T11:51:48.317Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":40,"time":"2026-08-02T11:51:59.090Z","env":"development","category":"auth","email":"gurubachan011@gmail.com","userId":"30f6d4b4-f782-4030-90f4-0ae60b06c2aa","msg":"Login failure: Invalid password"}
+{"level":30,"time":"2026-08-02T11:52:33.380Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}
+{"level":30,"time":"2026-08-02T11:52:33.885Z","env":"development","category":"auth","userId":"30f6d4b4-f782-4030-90f4-0ae60b06c2aa","email":"gurubachan011@gmail.com","role":"ACCOUNT_MANAGER","msg":"Login success"}
+{"level":30,"time":"2026-08-02T11:52:48.928Z","env":"development","category":"auth","userId":"9df7d339-addb-4f1f-9e72-ee9b29d21ada","email":"admin@agencyos.com","role":"SUPER_ADMIN","msg":"Login success"}

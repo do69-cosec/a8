@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import {
-  useListClients, useCreateClient, useUpdateClient, useDeleteClient,
+  useListClients, useCreateClient, useUpdateClient, useDeleteClient, useListUsers,
   getListClientsQueryKey,
 } from "@workspace/api-client-react";
 import type { ClientInput } from "@workspace/api-client-react";
@@ -25,6 +25,7 @@ import { useForm, Controller } from "react-hook-form";
 import { Plus, Phone, Mail, Building2, Trash2, Pencil, Users, AlertTriangle, HeartHandshake } from "lucide-react";
 import { SearchBar } from "@/components/common/SearchBar";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/App";
 
 const HEALTH_MAP: Record<string, { label: string; className: string }> = {
   GREEN: { label: "Healthy", className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
@@ -40,6 +41,8 @@ const CATEGORY_MAP: Record<string, string> = {
 };
 
 export default function ClientsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "ADMIN" || user?.systemRole === "MANAGER" || user?.systemRole === "ACCOUNT_MANAGER";
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
@@ -52,6 +55,7 @@ export default function ClientsPage() {
     search: search || undefined,
     category: category !== "ALL" ? category : undefined,
   });
+  const { data: users } = useListUsers();
 
   const editClient = editClientState ? (clients ?? []).find((c) => c.id === editClientState.id) as any || editClientState : null;
 
@@ -94,7 +98,7 @@ export default function ClientsPage() {
 
   const openAdd = () => {
     setServiceType("SOCIAL_MEDIA");
-    reset({ companyName: "", category: "RETAINER", health: "GREEN", notes: "", platforms: "", audience: "", siteType: "", techStack: "" });
+    reset({ companyName: "", category: "RETAINER", health: "GREEN", notes: "", assignedTo: "", platforms: "", audience: "", siteType: "", techStack: "" });
     setEditClient(null);
     setDialogOpen(true);
   };
@@ -110,6 +114,7 @@ export default function ClientsPage() {
       category: c.category ?? "RETAINER",
       health: c.health ?? "GREEN",
       notes: c.notes ?? "",
+      assignedTo: c.assignedTo ?? "",
     });
     setDialogOpen(true);
   };
@@ -130,7 +135,7 @@ export default function ClientsPage() {
       extraDetails = `Service: Other\n\n`;
     }
 
-    const payload: ClientInput = {
+    const payload: ClientInput & { assignedTo?: string } = {
       companyName: data.companyName,
       contactPerson: data.contactPerson,
       phone: data.phone,
@@ -138,6 +143,7 @@ export default function ClientsPage() {
       category: data.category,
       health: data.health,
       notes: extraDetails + (data.notes || ""),
+      assignedTo: data.assignedTo || undefined,
     };
 
     if (editClient) {
@@ -173,9 +179,11 @@ export default function ClientsPage() {
             {filtered.length} of {clients?.length ?? 0} clients shown
           </p>
         </div>
-        <Button onClick={openAdd} data-testid="add-client-btn" className="gap-2 btn-micro-anim">
-          <Plus className="h-4 w-4" /> Add Client
-        </Button>
+        {isAdmin && (
+          <Button onClick={openAdd} data-testid="add-client-btn" className="gap-2 btn-micro-anim">
+            <Plus className="h-4 w-4" /> Add Client
+          </Button>
+        )}
       </div>
 
       {/* Stat chips */}
@@ -245,7 +253,7 @@ export default function ClientsPage() {
               ? "Try adjusting your search or filters"
               : "Add your first client to get started"}
           </p>
-          {!search && category === "ALL" && health === "ALL" && (
+          {!search && category === "ALL" && health === "ALL" && isAdmin && (
             <Button onClick={openAdd} className="mt-4 gap-2 btn-micro-anim" size="sm">
               <Plus className="h-4 w-4" /> Add Client
             </Button>
@@ -281,14 +289,16 @@ export default function ClientsPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(c)} data-testid={`edit-client-${c.id}`}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => deleteMutation.mutate({ id: c.id })} data-testid={`delete-client-${c.id}`}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
+                    {isAdmin && (
+                      <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(c)} data-testid={`edit-client-${c.id}`}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => deleteMutation.mutate({ id: c.id })} data-testid={`delete-client-${c.id}`}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-1.5 mb-3">
@@ -440,6 +450,29 @@ export default function ClientsPage() {
                 />
               </div>
             </div>
+
+            {isAdmin && (
+              <div className="space-y-1.5">
+                <Label>Assigned Employee / Account Manager</Label>
+                <Controller
+                  control={control}
+                  name="assignedTo"
+                  render={({ field }) => (
+                    <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                      <SelectTrigger><SelectValue placeholder="Unassigned (All Admins)" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="UNASSIGNED">Unassigned (All Admins)</SelectItem>
+                        {(users ?? []).map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            {u.name} ({u.email})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label>Additional Notes</Label>

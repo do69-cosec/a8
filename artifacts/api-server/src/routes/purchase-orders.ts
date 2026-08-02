@@ -61,8 +61,8 @@ const PO_COLS = {
 };
 
 async function nextNumber() {
-  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(purchaseOrdersTable);
-  return `PO-${1001 + Number(count)}`;
+  const rows = await db.select({ id: purchaseOrdersTable.id }).from(purchaseOrdersTable);
+  return `PO-${1001 + rows.length}`;
 }
 
 router.get("/", requirePermission("purchase_orders.view"), asyncHandler(async (req, res) => {

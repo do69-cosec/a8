@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   useListProjects, useCreateProject, useUpdateProject, useDeleteProject,
   useListClients, useListUsers, getListProjectsQueryKey,
@@ -21,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useForm, Controller } from "react-hook-form";
 import {
   Plus, FolderKanban, Trash2, Pencil, Calendar, PlayCircle, CheckCircle2, PauseCircle,
-  UserCheck, UserX, Clock, User, AlertCircle, FileText, Check, X
+  UserCheck, UserX, Clock, User, AlertCircle, FileText, Check, X, MessageSquare
 } from "lucide-react";
 import { SearchBar } from "@/components/common/SearchBar";
 import { cn, formatDateOnly } from "@/lib/utils";
@@ -90,6 +90,108 @@ export default function ProjectsPage() {
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectProjectId, setRejectProjectId] = useState<string | null>(null);
   const [rejectionReasonText, setRejectionReasonText] = useState("");
+
+  // Project Request states (Employee submit & Admin review)
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
+  const [requestProjectId, setRequestProjectId] = useState<string | null>(null);
+  const [requestProjectName, setRequestProjectName] = useState("");
+  const [requestType, setRequestType] = useState("RESOURCE_NEEDED");
+  const [requestTitle, setRequestTitle] = useState("");
+  const [requestDescription, setRequestDescription] = useState("");
+  const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+
+  // Admin Request Review states
+  const [adminRequestsOpen, setAdminRequestsOpen] = useState(false);
+  const [allRequests, setAllRequests] = useState<any[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+
+  const fetchAllRequests = async () => {
+    try {
+      setIsLoadingRequests(true);
+      const token = localStorage.getItem("agency_jwt_token");
+      const res = await fetch("/api/projects/requests/all", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAllRequests(data);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsLoadingRequests(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAdmin) {
+      fetchAllRequests();
+    }
+  }, [isAdmin]);
+
+  const handleOpenRequestModal = (p: Project) => {
+    setRequestProjectId(p.id);
+    setRequestProjectName(p.name);
+    setRequestType("RESOURCE_NEEDED");
+    setRequestTitle("");
+    setRequestDescription("");
+    setRequestModalOpen(true);
+  };
+
+  const handleSubmitRequest = async () => {
+    if (!requestDescription.trim()) {
+      toast.error("Please provide a description for your request");
+      return;
+    }
+    try {
+      setIsSubmittingRequest(true);
+      const token = localStorage.getItem("agency_jwt_token");
+      const res = await fetch(`/api/projects/${requestProjectId}/requests`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          requestType,
+          title: requestTitle || (requestType === "RESOURCE_NEEDED" ? "Resource Request" : requestType === "EXTENSION_NEEDED" ? "Deadline Extension Request" : "Modification Request"),
+          description: requestDescription.trim(),
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to submit request");
+      }
+      toast.success("Request submitted for admin review!");
+      setRequestModalOpen(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to submit request");
+    } finally {
+      setIsSubmittingRequest(false);
+    }
+  };
+
+  const handleUpdateRequestStatus = async (requestId: string, status: "APPROVED" | "REJECTED", adminNotes?: string) => {
+    try {
+      const token = localStorage.getItem("agency_jwt_token");
+      const res = await fetch(`/api/projects/requests/${requestId}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ status, adminNotes })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to update request");
+      }
+      toast.success(`Request ${status.toLowerCase()} successfully!`);
+      fetchAllRequests();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update request");
+    }
+  };
 
   const { data: projects, isLoading } = useListProjects();
   const { data: clients } = useListClients();
@@ -266,9 +368,26 @@ export default function ProjectsPage() {
             {filtered.length} of {projects?.length ?? 0} projects shown
           </p>
         </div>
-        <Button onClick={openAdd} className="gap-2 btn-micro-anim" data-testid="add-project-btn">
-          <Plus className="h-4 w-4" /> New Project
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => { fetchAllRequests(); setAdminRequestsOpen(true); }}
+            className="gap-2 relative btn-micro-anim"
+          >
+            <MessageSquare className="h-4 w-4 text-primary" />
+            Project Requests
+            {allRequests.filter(r => r.status === "PENDING").length > 0 && (
+              <Badge variant="destructive" className="ml-1 h-5 px-1.5 text-[10px]">
+                {allRequests.filter(r => r.status === "PENDING").length}
+              </Badge>
+            )}
+          </Button>
+          {isAdmin && (
+            <Button onClick={openAdd} className="gap-2 btn-micro-anim" data-testid="add-project-btn">
+              <Plus className="h-4 w-4" /> New Project
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Stat chips */}
@@ -323,7 +442,7 @@ export default function ProjectsPage() {
               ? "Try adjusting your search or status filter"
               : "Create your first project to get started"}
           </p>
-          {!search && statusFilter === "ALL" && (
+          {!search && statusFilter === "ALL" && isAdmin && (
             <Button onClick={openAdd} className="mt-4 gap-2 btn-micro-anim" size="sm">
               <Plus className="h-4 w-4" /> New Project
             </Button>
@@ -355,24 +474,26 @@ export default function ProjectsPage() {
                         )}
                       </div>
                       <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild onClick={(e) => { e.stopPropagation(); openEdit(p); }}>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-7 w-7"
-                                onClick={(e) => { e.stopPropagation(); openEdit(p); }}
-                                data-testid={`edit-project-${p.id}`}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent className="z-50 bg-slate-900 border border-slate-800 text-slate-100 dark:bg-slate-950 dark:border-slate-850 p-3 max-w-sm whitespace-pre-wrap rounded-lg shadow-xl leading-relaxed text-xs font-normal pointer-events-none">
-                              {p.description && p.description.trim() ? p.description : "No description available."}
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
+                        {isAdmin && (
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild onClick={(e) => { e.stopPropagation(); openEdit(p); }}>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-7 w-7"
+                                  onClick={(e) => { e.stopPropagation(); openEdit(p); }}
+                                  data-testid={`edit-project-${p.id}`}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent className="z-50 bg-slate-900 border border-slate-800 text-slate-100 dark:bg-slate-950 dark:border-slate-850 p-3 max-w-sm whitespace-pre-wrap rounded-lg shadow-xl leading-relaxed text-xs font-normal pointer-events-none">
+                                {p.description && p.description.trim() ? p.description : "No description available."}
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        )}
                         {isAdmin && (
                           <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => deleteMutation.mutate({ id: p.id })}>
                             <Trash2 className="h-3.5 w-3.5" />
@@ -467,6 +588,19 @@ export default function ProjectsPage() {
 
                   {/* Subprojects Section */}
                   <ProjectSubprojects projectId={p.id} isAdmin={isAdmin} />
+
+                  {/* Request Resources or Modification Action for Employees */}
+                  <div className="mt-3 pt-2 border-t border-border/50 flex justify-end">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+                      onClick={(e) => { e.stopPropagation(); handleOpenRequestModal(p); }}
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Request Modification / Resources
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -622,6 +756,158 @@ export default function ProjectsPage() {
               Confirm Rejection
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Employee Submit Request Modal */}
+      <Dialog open={requestModalOpen} onOpenChange={setRequestModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-primary" /> Request Resource or Modification
+            </DialogTitle>
+            <DialogDescription>
+              Submit a request for "{requestProjectName}". Nothing changes immediately until an administrator approves your request.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-2">
+            <div className="space-y-1.5">
+              <Label>Request Type</Label>
+              <Select value={requestType} onValueChange={setRequestType}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="RESOURCE_NEEDED">Need Additional Resources (e.g. Designer, QA, Backend)</SelectItem>
+                  <SelectItem value="EXTENSION_NEEDED">Need Deadline Extension</SelectItem>
+                  <SelectItem value="CLARIFICATION_NEEDED">Need Scope / Client Clarification</SelectItem>
+                  <SelectItem value="MODIFICATION_REQUESTED">Request Project Modification</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Subject / Title (Optional)</Label>
+              <Input
+                value={requestTitle}
+                onChange={(e) => setRequestTitle(e.target.value)}
+                placeholder="e.g. Need one more designer for UI components"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Details / Justification <span className="text-rose-500">*</span></Label>
+              <Textarea
+                value={requestDescription}
+                onChange={(e) => setRequestDescription(e.target.value)}
+                placeholder="Explain what resources or changes are required and why..."
+                rows={4}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setRequestModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSubmitRequest} disabled={isSubmittingRequest || !requestDescription.trim()}>
+              {isSubmittingRequest ? "Submitting..." : "Submit Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Admin Requests Review Dialog */}
+      <Dialog open={adminRequestsOpen} onOpenChange={setAdminRequestsOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-primary" /> Project Requests Manager
+            </DialogTitle>
+            <DialogDescription>
+              Review resource and project modification requests submitted by team members.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-3">
+            {isLoadingRequests ? (
+              <div className="p-8 text-center text-muted-foreground text-sm">Loading project requests...</div>
+            ) : allRequests.length === 0 ? (
+              <div className="p-8 text-center text-muted-foreground text-sm border border-dashed rounded-xl">
+                No project requests found.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {allRequests.map((req) => (
+                  <div key={req.id} className="p-4 rounded-xl border bg-card space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-foreground">{req.title || req.requestType}</span>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10px]",
+                              req.status === "PENDING"
+                                ? "bg-amber-100 text-amber-700 border-amber-200"
+                                : req.status === "APPROVED"
+                                ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                                : "bg-rose-100 text-rose-700 border-rose-200"
+                            )}
+                          >
+                            {req.status}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Project: <strong className="text-foreground">{req.projectName}</strong> | Submitted by: <strong className="text-foreground">{req.requesterName}</strong>
+                        </p>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground shrink-0">
+                        {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : ""}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-foreground bg-muted/40 p-2.5 rounded-lg border border-border/40 whitespace-pre-wrap">
+                      {req.description}
+                    </p>
+
+                    {req.adminNotes && (
+                      <div className="text-xs text-muted-foreground bg-blue-50/50 dark:bg-blue-950/20 p-2 rounded-md border border-blue-200/50">
+                        <strong>Admin Note:</strong> {req.adminNotes}
+                      </div>
+                    )}
+
+                    {isAdmin && req.status === "PENDING" && (
+                      <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs border-rose-300 text-rose-700 hover:bg-rose-100"
+                          onClick={() => {
+                            const note = prompt("Admin note for rejection (optional):");
+                            handleUpdateRequestStatus(req.id, "REJECTED", note || undefined);
+                          }}
+                        >
+                          Reject Request
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                          onClick={() => {
+                            const note = prompt("Admin note for approval (optional):");
+                            handleUpdateRequestStatus(req.id, "APPROVED", note || undefined);
+                          }}
+                        >
+                          Approve Request
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

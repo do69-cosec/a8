@@ -62,3 +62,25 @@ export type Project = typeof projectsTable.$inferSelect;
 export const insertSubprojectSchema = createInsertSchema(subprojectsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertSubproject = z.infer<typeof insertSubprojectSchema>;
 export type Subproject = typeof subprojectsTable.$inferSelect;
+
+export const projectRequestsTable = pgTable("project_requests", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  projectId: text("project_id").notNull().references(() => projectsTable.id, { onDelete: "cascade" }),
+  requestedBy: text("requested_by").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  requestType: text("request_type").notNull(), // e.g. "RESOURCE_NEEDED", "EXTENSION_NEEDED", "CLARIFICATION_NEEDED", "MODIFICATION_REQUESTED"
+  title: text("title"),
+  description: text("description").notNull(),
+  status: text("status").default("PENDING").notNull(), // "PENDING", "APPROVED", "REJECTED"
+  adminNotes: text("admin_notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  index("project_requests_project_id_idx").on(table.projectId),
+  index("project_requests_requested_by_idx").on(table.requestedBy),
+  index("project_requests_status_idx").on(table.status),
+]);
+
+export const insertProjectRequestSchema = createInsertSchema(projectRequestsTable).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertProjectRequest = z.infer<typeof insertProjectRequestSchema>;
+export type ProjectRequest = typeof projectRequestsTable.$inferSelect;
+

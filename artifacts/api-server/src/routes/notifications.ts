@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { notifications } from "@workspace/db/schema";
 import { eq, and, sql, ilike, or } from "drizzle-orm";
-import { requireAuth } from "../middleware/auth";
+import { requireAuth, isPrivilegedRole } from "../middleware/auth";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { isValidUUID } from "../lib/validation";
@@ -142,7 +142,7 @@ router.post("/announcement", requireAuth, asyncHandler(async (req, res) => {
   const userRole = (req as any).userRole;
   const userSystemRole = (req as any).userSystemRole;
 
-  if (userRole !== "ADMIN" && userRole !== "SUPER_ADMIN" && userSystemRole !== "SUPER_ADMIN" && userSystemRole !== "MANAGER") {
+  if (!isPrivilegedRole(userSystemRole)) {
     throw createError("Forbidden: Only Admins or Managers can broadcast announcements", 403);
   }
 
