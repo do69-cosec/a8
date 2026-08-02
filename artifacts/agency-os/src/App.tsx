@@ -369,6 +369,20 @@ import PurchaseOrdersPage from "@/pages/purchase-orders";
 import ExcelReportsPage from "@/pages/excel-reports";
 import NotificationsPage from "@/pages/notifications";
 
+// ─── Employee Portal imports ────────────────────────────────────
+import EmployeeLayout from "@/pages/employee/layout";
+import EmployeeDashboardPage from "@/pages/employee/dashboard";
+import EmployeeClientsPage from "@/pages/employee/clients";
+import EmployeeLeadsPage from "@/pages/employee/leads";
+import EmployeeProjectsPage from "@/pages/employee/projects";
+import EmployeeTasksPage from "@/pages/employee/tasks";
+import EmployeeMeetingsPage from "@/pages/employee/meetings";
+import EmployeeContentPage from "@/pages/employee/content";
+import EmployeeAttendancePage from "@/pages/employee/attendance";
+import EmployeeLeavePage from "@/pages/employee/leave";
+import EmployeeNotificationsPage from "@/pages/employee/notifications";
+import EmployeeProfilePage from "@/pages/employee/profile";
+
 // ─── Protected route wrapper ────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -378,6 +392,34 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-primary to-violet-500 animate-pulse" />
           <p className="text-sm text-muted-foreground font-medium">Loading AgencyOS...</p>
+        </div>
+      </div>
+    );
+  }
+  if (!user) return <Redirect to="/login" />;
+
+  const adminRoles = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"];
+  const isEmployee = !adminRoles.includes(user.systemRole) && !adminRoles.includes(user.role);
+
+  if (isEmployee) {
+    if (user.isDelegatedAdmin && user.portalMode === "MODE_2") {
+      return <>{children}</>;
+    }
+    return <Redirect to="/employee/dashboard" />;
+  }
+
+  return <>{children}</>;
+}
+
+// ─── Employee route wrapper ─────────────────────────────────────
+function EmployeeRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-primary to-violet-500 animate-pulse" />
+          <p className="text-sm text-muted-foreground font-medium">Loading Employee Portal...</p>
         </div>
       </div>
     );
@@ -425,7 +467,10 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) return <Redirect to="/login" />;
-  if (user.systemRole !== "SUPER_ADMIN") {
+  const isPrivilegedAdmin =
+    ["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(user.systemRole) ||
+    (user.isDelegatedAdmin && (user.portalMode === "MODE_2" || user.allowedModules?.includes("team") || user.allowedModules?.includes("settings")));
+  if (!isPrivilegedAdmin) {
     return <AccessDeniedPage />;
   }
   return <>{children}</>;
@@ -621,6 +666,117 @@ function AppRouter() {
           </AdminRoute>
         )}
       </Route>
+
+      {/* ─── Employee Portal Routes ───────────────────────────────── */}
+      <Route path="/employee/dashboard">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeDashboardPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/clients">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeClientsPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/leads">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeLeadsPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/projects">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeProjectsPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/tasks">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeTasksPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/meetings">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeMeetingsPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/content-calendar">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeContentPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/attendance">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeAttendancePage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/leave">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeLeavePage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/notifications">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeNotificationsPage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/employee/profile">
+        {() => (
+          <EmployeeRoute>
+            <EmployeeLayout>
+              <EmployeeProfilePage />
+            </EmployeeLayout>
+          </EmployeeRoute>
+        )}
+      </Route>
+      <Route path="/admin">
+        {() => <Redirect to="/dashboard" />}
+      </Route>
+      <Route path="/admin/:rest*">
+        {() => <Redirect to="/dashboard" />}
+      </Route>
+      <Route path="/employee">
+        {() => <Redirect to="/employee/dashboard" />}
+      </Route>
+
       <Route path="/">
         {() => <Redirect to="/dashboard" />}
       </Route>

@@ -17,9 +17,22 @@ interface LoginForm {
 }
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const [, navigate] = useLocation();
   const [showPass, setShowPass] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      const adminRoles = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"];
+      const userRole = user.systemRole || user.role;
+      const isDelegatedAdminMode2 = user.isDelegatedAdmin && user.portalMode === "MODE_2";
+      if (adminRoles.includes(userRole) || isDelegatedAdminMode2) {
+        navigate("/dashboard");
+      } else {
+        navigate("/employee/dashboard");
+      }
+    }
+  }, [user, navigate]);
 
   useEffect(() => {
     const expiredMsg = localStorage.getItem("session_expired_message");
@@ -38,7 +51,14 @@ export default function LoginPage() {
       onSuccess: (data) => {
         login(data.token, data.user);
         toast.success(`Welcome back, ${data.user.name}!`);
-        navigate("/dashboard");
+        const adminRoles = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"];
+        const userRole = data.user.systemRole || data.user.role;
+        const isDelegatedAdminMode2 = data.user.isDelegatedAdmin && data.user.portalMode === "MODE_2";
+        if (adminRoles.includes(userRole) || isDelegatedAdminMode2) {
+          navigate("/dashboard");
+        } else {
+          navigate("/employee/dashboard");
+        }
       },
       onError: (err: any) => {
         const backendMessage =

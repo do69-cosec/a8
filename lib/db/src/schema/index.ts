@@ -23,6 +23,8 @@ export * from "./meetings";
 export * from "./fileAttachments";
 export * from "./leaveBalances";
 export * from "./timeEntries";
+export * from "./auditLogs";
+export * from "./userHiddenItems";
 
 export { usersTable as users } from "./users";
 export { clientsTable as clients } from "./clients";
@@ -51,3 +53,5 @@ export { meetingsTable as meetings, meetingAttendeesTable as meetingAttendees } 
 export { fileAttachmentsTable as fileAttachments } from "./fileAttachments";
 export { leaveBalancesTable as leaveBalances } from "./leaveBalances";
 export { timeEntriesTable as timeEntries } from "./timeEntries";
+export { auditLogsTable as auditLogs } from "./auditLogs";
+export { userHiddenItemsTable as userHiddenItems } from "./userHiddenItems";

@@ -6,9 +6,10 @@ import { alias } from "drizzle-orm/pg-core";
 import { asyncHandler } from "../lib/asyncHandler";
 import { createError } from "../middleware/errorHandler";
 import { sanitizeAndValidate } from "../lib/validation";
-import { requirePermission } from "../middleware/auth";
+import { requirePermission, isPrivilegedRole } from "../middleware/auth";
 import { NotificationService } from "../services/notificationService";
 import { logger, notificationLogger } from "../lib/logger";
+import { hideItemForUser, getHiddenEntityIds, deleteHiddenItemsForEntity } from "../services/hiddenItemsService";
 
 const requesterTable = alias(usersTable, "requester_users");
 const approvedByTable = alias(usersTable, "approved_by_users");
@@ -44,7 +45,8 @@ function sanitizeTask(body: any, isUpdate = false) {
 
 router.get("/", requirePermission("tasks.view"), asyncHandler(async (req, res) => {
   const requesterId = (req as any).userId;
-  const requesterRole = (req as any).userRole;
+  const requesterSystemRole = (req as any).userSystemRole;
+  const isPrivileged = isPrivilegedRole(requesterSystemRole);
 
   let query = db
     .select({
@@ -80,26 +82,25 @@ router.get("/", requirePermission("tasks.view"), asyncHandler(async (req, res) =
     .leftJoin(requesterTable, eq(tasksTable.requestedBy, requesterTable.id))
     .leftJoin(approvedByTable, eq(tasksTable.approvedBy, approvedByTable.id));
 
-  if (requesterRole === "EMPLOYEE") {
-    query = query.where(
-      or(
-        eq(tasksTable.assigneeId, requesterId),
-        eq(tasksTable.requestedBy, requesterId)
-      )
-    );
+  if (!isPrivileged) {
+    query = query.where(eq(tasksTable.assigneeId, requesterId));
   }
 
   const rows = await query;
-  return res.json(rows);
+  const hiddenIds = await getHiddenEntityIds(requesterId, "tasks");
+  const visibleRows = hiddenIds.length > 0 ? rows.filter((r) => !hiddenIds.includes(r.id)) : rows;
+
+  return res.json(visibleRows);
 }));
 
 router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res) => {
   const { id: _id, createdAt: _ts, ...body } = req.body;
   const sanitized = sanitizeTask(body, false);
   const requesterId = (req as any).userId;
-  const requesterRole = (req as any).userRole;
+  const requesterSystemRole = (req as any).userSystemRole;
+  const isPrivileged = isPrivilegedRole(requesterSystemRole);
 
-  if (requesterRole === "EMPLOYEE") {
+  if (!isPrivileged) {
     // Employees create a task request for themselves
     sanitized.approvalStatus = "PENDING";
     sanitized.requestedBy = requesterId;
@@ -168,7 +169,8 @@ router.post("/", requirePermission("tasks.create"), asyncHandler(async (req, res
 
 router.get("/:id", requirePermission("tasks.view"), asyncHandler(async (req, res) => {
   const requesterId = (req as any).userId;
-  const requesterRole = (req as any).userRole;
+  const requesterSystemRole = (req as any).userSystemRole;
+  const isPrivileged = isPrivilegedRole(requesterSystemRole);
 
   const [row] = await db
     .select({
@@ -208,8 +210,8 @@ router.get("/:id", requirePermission("tasks.view"), asyncHandler(async (req, res
 
   if (!row) throw createError("Not found", 404);
 
-  if (requesterRole === "EMPLOYEE" && row.assigneeId !== requesterId && row.requestedBy !== requesterId) {
-    throw createError("Forbidden: You can only view tasks you are assigned to or requested", 403);
+  if (!isPrivileged && row.assigneeId !== requesterId) {
+    throw createError("Forbidden: You can only view tasks assigned to you", 403);
   }
 
   return res.json(row);
@@ -223,12 +225,13 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
   if (!task) throw createError("Not found", 404);
 
   const requesterId = (req as any).userId;
-  const requesterRole = (req as any).userRole;
+  const requesterSystemRole = (req as any).userSystemRole;
+  const isPrivileged = isPrivilegedRole(requesterSystemRole);
 
-  if (requesterRole === "EMPLOYEE") {
-    // Check if they have access to this task
-    if (task.assigneeId !== requesterId && task.requestedBy !== requesterId) {
-      throw createError("Forbidden: You do not have permission to access this task", 403);
+  if (!isPrivileged) {
+    // Security check: task.assigneeId == currentUser.id
+    if (task.assigneeId !== requesterId) {
+      throw createError("Forbidden: You do not have permission to access or modify this task", 403);
     }
 
     const isPending = task.approvalStatus === "PENDING";
@@ -249,12 +252,12 @@ router.patch("/:id", requirePermission("tasks.edit"), asyncHandler(async (req, r
       if (task.assigneeId !== requesterId) {
         throw createError("Forbidden: You can only update the status of tasks assigned to you", 403);
       }
-      // Active task: employee can ONLY update task status (TODO -> IN_PROGRESS etc.) or description
-      const allowedKeys = ["status", "description"];
+      // Active task: employee can ONLY update status or description
+      const forbiddenKeys = ["approvalStatus", "assigneeId", "approvedBy", "approvedAt", "requestedBy", "requestedAt"];
       const updateKeys = Object.keys(sanitized).filter(k => sanitized[k] !== undefined && sanitized[k] !== null);
-      const hasOtherChanges = updateKeys.some(k => !allowedKeys.includes(k) && sanitized[k] !== task[k as keyof typeof task]);
-      if (hasOtherChanges) {
-        throw createError("Forbidden: Employees can only update status on active tasks", 403);
+      const hasForbiddenChanges = updateKeys.some(k => forbiddenKeys.includes(k) && sanitized[k] !== task[k as keyof typeof task]);
+      if (hasForbiddenChanges) {
+        throw createError("Forbidden: Employees cannot approve tasks or modify assignees", 403);
       }
     } else {
       throw createError("Forbidden: Cannot modify a rejected task request", 403);
@@ -467,11 +470,12 @@ router.delete("/:id", requirePermission("tasks.delete"), asyncHandler(async (req
   if (!task) throw createError("Not found", 404);
 
   const requesterId = (req as any).userId;
-  const requesterRole = (req as any).userRole;
+  const requesterSystemRole = (req as any).userSystemRole;
+  const isPrivileged = isPrivilegedRole(requesterSystemRole);
 
-  if (requesterRole === "EMPLOYEE") {
-    if (task.requestedBy !== requesterId) {
-      throw createError("Forbidden: Employees can only delete tasks they requested", 403);
+  if (!isPrivileged) {
+    if (task.assigneeId !== requesterId) {
+      throw createError("Forbidden: You do not have permission to delete this task", 403);
     }
     // Only allow deletion when PENDING
     if (task.approvalStatus && task.approvalStatus !== "PENDING") {
@@ -486,6 +490,17 @@ router.delete("/:id", requirePermission("tasks.delete"), asyncHandler(async (req
 // ─── Subtasks ─────────────────────────────────────────────────
 
 router.get("/:id/subtasks", requirePermission("tasks.view"), asyncHandler(async (req, res) => {
+  const requesterId = (req as any).userId;
+  const requesterSystemRole = (req as any).userSystemRole;
+  const isPrivileged = isPrivilegedRole(requesterSystemRole);
+
+  if (!isPrivileged) {
+    const [parentTask] = await db.select().from(tasksTable).where(eq(tasksTable.id, req.params.id as string));
+    if (!parentTask || parentTask.assigneeId !== requesterId) {
+      throw createError("Forbidden: You do not have permission to view subtasks for this task", 403);
+    }
+  }
+
   const result = await db.execute(
     `SELECT t.*, u.name as assignee_name FROM tasks t
      LEFT JOIN users u ON t.assignee_id = u.id

@@ -110,7 +110,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       if (isAdmin) return true;
 
-      if (item.href === "/hawan" || item.href === "/meetings") return true;
+      // Standard workspace operational & HR modules are always visible to all authenticated users
+      const standardWorkspacePaths = [
+        "/clients",
+        "/sales",
+        "/projects",
+        "/tasks",
+        "/meetings",
+        "/content",
+        "/hawan",
+        "/attendance",
+        "/leaves",
+      ];
+
+      if (standardWorkspacePaths.includes(item.href)) {
+        return true;
+      }
 
       if (item.href === "/excel-reports") {
         return userAllowedModules.includes("invoices") ||
@@ -118,20 +133,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                userAllowedModules.includes("proposals");
       }
 
-      const pathMap: Record<string, string> = {
-        "/clients": "clients",
-        "/sales": "sales",
-        "/projects": "projects",
-        "/tasks": "tasks",
-        "/content": "content",
+      const financeModuleMap: Record<string, string> = {
         "/invoices": "invoices",
         "/quotations": "quotations",
         "/proposals": "proposals",
-        "/attendance": "attendance",
-        "/leaves": "leaves",
       };
 
-      const moduleKey = pathMap[item.href];
+      const moduleKey = financeModuleMap[item.href];
       if (!moduleKey) return false;
       return userAllowedModules.includes(moduleKey);
     });

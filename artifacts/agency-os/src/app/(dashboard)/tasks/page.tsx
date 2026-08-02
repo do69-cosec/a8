@@ -13,7 +13,8 @@ export default async function TasksPage() {
   if (!user) redirect("/login");
 
   const role = session.user.systemRole;
-  const showAll = isAdmin(role) || canPerform(role, "tasks", "create");
+  const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(role);
+  const showAll = isPrivileged;
 
   const [tasks, projects, assignees] = await Promise.all([
     prisma.task.findMany({

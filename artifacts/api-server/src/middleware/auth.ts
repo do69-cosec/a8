@@ -189,6 +189,9 @@ export function requirePermission(permission: Permission) {
         systemRole: usersTable.systemRole,
         isActive: usersTable.isActive,
         allowedModules: usersTable.allowedModules,
+        isDelegatedAdmin: usersTable.isDelegatedAdmin,
+        portalMode: usersTable.portalMode,
+        viewAllClients: usersTable.viewAllClients,
       })
       .from(usersTable)
       .where(eq(usersTable.id, userId));
@@ -201,102 +204,95 @@ export function requirePermission(permission: Permission) {
       return res.status(401).json({ error: "Your account is inactive or pending approval." });
     }
 
-    (req as any).userSystemRole = user.systemRole;
-
     const isPrivileged = isPrivilegedRole(user.systemRole);
+    const isDelegated = Boolean(user.isDelegatedAdmin);
     const role: UserRole = isPrivileged ? "ADMIN" : "EMPLOYEE";
-    const permissions = ROLE_PERMISSIONS[role] ?? [];
 
-    if (!permissions.includes(permission)) {
+    const getModulesList = (val: unknown): string[] => {
+      if (Array.isArray(val)) return val as string[];
+      if (typeof val === "string" && val) {
+        try {
+          const parsed = JSON.parse(val);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return val.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+      }
+      return [];
+    };
+
+    const allowedModulesList = getModulesList(user.allowedModules);
+
+    let effectivePermissions: string[] = isPrivileged ? [...ROLE_PERMISSIONS.ADMIN] : [...ROLE_PERMISSIONS.EMPLOYEE];
+
+    if (!isPrivileged && isDelegated) {
+      // Map allowedModules to administrative permissions for delegated employees
+      const MODULE_DELEGATED_PERMISSIONS: Record<string, string[]> = {
+        clients: ["clients.view", "clients.create", "clients.edit", "clients.delete"],
+        sales: ["sales.view", "sales.create", "sales.edit", "sales.delete"],
+        projects: ["projects.view", "projects.create", "projects.edit", "projects.delete"],
+        tasks: ["tasks.view", "tasks.create", "tasks.edit", "tasks.delete"],
+        content: ["content.view", "content.create", "content.edit", "content.delete"],
+        invoices: ["invoices.view", "invoices.create", "invoices.edit", "invoices.delete"],
+        quotations: ["quotations.view", "quotations.create", "quotations.edit", "quotations.delete"],
+        proposals: ["proposals.view", "proposals.create", "proposals.edit", "proposals.delete"],
+        purchaseOrders: ["purchase_orders.view", "purchase_orders.create", "purchase_orders.edit", "purchase_orders.delete"],
+        finance: [
+          "invoices.view", "invoices.create", "invoices.edit", "invoices.delete",
+          "quotations.view", "quotations.create", "quotations.edit", "quotations.delete",
+          "proposals.view", "proposals.create", "proposals.edit", "proposals.delete",
+          "purchase_orders.view", "purchase_orders.create", "purchase_orders.edit", "purchase_orders.delete"
+        ],
+        leaves: ["leave.view", "leave.apply", "leave.approve"],
+        attendance: ["attendance.view", "attendance.manage"],
+        team: ["users.view", "users.manage"],
+        users: ["users.view", "users.manage"],
+        userManagement: ["users.view", "users.manage"],
+        settings: ["settings.view", "settings.update"],
+        reports: ["reports.view"],
+      };
+
+      for (const mod of allowedModulesList) {
+        if (MODULE_DELEGATED_PERMISSIONS[mod]) {
+          effectivePermissions.push(...MODULE_DELEGATED_PERMISSIONS[mod]);
+        }
+      }
+    }
+
+    if (!effectivePermissions.includes(permission)) {
       return res.status(403).json({ error: `Forbidden: Missing required permission ${permission}` });
     }
 
-    // --- ENFORCE allowedModules ON BACKEND FOR EMPLOYEES ---
-    if (role === "EMPLOYEE") {
+    // Enforce allowedModules restriction on base permissions if not privileged or delegated for that module
+    if (!isPrivileged && !isDelegated) {
       const PERMISSION_TO_MODULE: Record<string, string> = {
-        "clients.create": "clients",
-        "clients.edit": "clients",
-        "clients.delete": "clients",
-        "clients.view": "clients",
-        "projects.create": "projects",
-        "projects.edit": "projects",
-        "projects.delete": "projects",
-        "projects.view": "projects",
-        "tasks.create": "tasks",
-        "tasks.edit": "tasks",
-        "tasks.delete": "tasks",
-        "tasks.view": "tasks",
-        "content.create": "content",
-        "content.edit": "content",
-        "content.delete": "content",
-        "content.view": "content",
-        "invoices.create": "invoices",
-        "invoices.edit": "invoices",
-        "invoices.delete": "invoices",
-        "invoices.view": "invoices",
-        "quotations.create": "quotations",
-        "quotations.edit": "quotations",
-        "quotations.delete": "quotations",
-        "quotations.view": "quotations",
-        "proposals.create": "proposals",
-        "proposals.edit": "proposals",
-        "proposals.delete": "proposals",
-        "proposals.view": "proposals",
-        "leave.apply": "leaves",
-        "leave.approve": "leaves",
-        "leave.view": "leaves",
-        "attendance.view": "attendance",
-        "attendance.manage": "attendance",
-        "sales.create": "sales",
-        "sales.edit": "sales",
-        "sales.delete": "sales",
-        "sales.view": "sales",
-        "purchase_orders.create": "purchaseOrders",
-        "purchase_orders.edit": "purchaseOrders",
-        "purchase_orders.delete": "purchaseOrders",
-        "purchase_orders.view": "purchaseOrders",
-        "users.manage": "team",
-        "settings.view": "settings",
-        "settings.update": "settings",
-        "attachments.upload": "attachments",
-        "attachments.view": "attachments",
+        "clients.create": "clients", "clients.edit": "clients", "clients.delete": "clients", "clients.view": "clients",
+        "projects.create": "projects", "projects.edit": "projects", "projects.delete": "projects", "projects.view": "projects",
+        "tasks.create": "tasks", "tasks.edit": "tasks", "tasks.delete": "tasks", "tasks.view": "tasks",
+        "content.create": "content", "content.edit": "content", "content.delete": "content", "content.view": "content",
+        "invoices.create": "invoices", "invoices.edit": "invoices", "invoices.delete": "invoices", "invoices.view": "invoices",
+        "quotations.create": "quotations", "quotations.edit": "quotations", "quotations.delete": "quotations", "quotations.view": "quotations",
+        "proposals.create": "proposals", "proposals.edit": "proposals", "proposals.delete": "proposals", "proposals.view": "proposals",
+        "leave.apply": "leaves", "leave.approve": "leaves", "leave.view": "leaves",
+        "attendance.view": "attendance", "attendance.manage": "attendance",
+        "sales.create": "sales", "sales.edit": "sales", "sales.delete": "sales", "sales.view": "sales",
+        "purchase_orders.create": "purchaseOrders", "purchase_orders.edit": "purchaseOrders", "purchase_orders.delete": "purchaseOrders", "purchase_orders.view": "purchaseOrders",
+        "users.manage": "team", "settings.view": "settings", "settings.update": "settings",
+        "attachments.upload": "attachments", "attachments.view": "attachments",
       };
-
-      const getModulesList = (val: unknown): string[] => {
-        if (Array.isArray(val)) return val as string[];
-        if (typeof val === "string" && val) {
-          try {
-            const parsed = JSON.parse(val);
-            return Array.isArray(parsed) ? parsed : [];
-          } catch {
-            return val.split(",").map((s) => s.trim()).filter(Boolean);
-          }
-        }
-        return [];
-      };
-
-      const allowedModulesList = getModulesList(user.allowedModules);
 
       const moduleKey = PERMISSION_TO_MODULE[permission];
-      if (moduleKey) {
-        if (!allowedModulesList.includes(moduleKey)) {
-          return res.status(403).json({ error: `Forbidden: Module ${moduleKey} is disabled for your account.` });
-        }
-      }
-
-      if (permission === "reports.view") {
-        const hasFinancialModule = allowedModulesList.includes("invoices") ||
-                                   allowedModulesList.includes("quotations") ||
-                                   allowedModulesList.includes("proposals");
-        if (!hasFinancialModule) {
-          return res.status(403).json({ error: `Forbidden: Missing financial module access for reports.` });
-        }
+      if (moduleKey && !allowedModulesList.includes(moduleKey)) {
+        return res.status(403).json({ error: `Forbidden: Module ${moduleKey} is disabled for your account.` });
       }
     }
-    // --------------------------------------------------------
 
     (req as any).userRole = role;
     (req as any).userSystemRole = user.systemRole;
+    (req as any).userIsDelegatedAdmin = isDelegated;
+    (req as any).userPortalMode = user.portalMode || "MODE_1";
+    (req as any).userViewAllClients = Boolean(user.viewAllClients) || isPrivileged;
+    (req as any).userAllowedModules = allowedModulesList;
 
     next();
   });
@@ -310,7 +306,12 @@ export function requireRole(allowedRole: UserRole) {
     }
 
     const [user] = await db
-      .select({ systemRole: usersTable.systemRole, isActive: usersTable.isActive })
+      .select({
+        systemRole: usersTable.systemRole,
+        isActive: usersTable.isActive,
+        isDelegatedAdmin: usersTable.isDelegatedAdmin,
+        portalMode: usersTable.portalMode
+      })
       .from(usersTable)
       .where(eq(usersTable.id, userId));
 
@@ -322,13 +323,17 @@ export function requireRole(allowedRole: UserRole) {
       return res.status(403).json({ error: "Your account is inactive or pending approval." });
     }
 
-    const role: UserRole = user.systemRole === "SUPER_ADMIN" ? "ADMIN" : "EMPLOYEE";
-    if (role !== allowedRole) {
+    const isPrivileged = isPrivilegedRole(user.systemRole);
+    const isDelegatedAdminMode2 = Boolean(user.isDelegatedAdmin) && user.portalMode === "MODE_2";
+
+    const role: UserRole = (isPrivileged || isDelegatedAdminMode2) ? "ADMIN" : "EMPLOYEE";
+    if (allowedRole === "ADMIN" && role !== "ADMIN") {
       return res.status(403).json({ error: `Forbidden: ${allowedRole} role required` });
     }
 
     (req as any).userRole = role;
     (req as any).userSystemRole = user.systemRole;
+    (req as any).userIsDelegatedAdmin = Boolean(user.isDelegatedAdmin);
 
     next();
   });

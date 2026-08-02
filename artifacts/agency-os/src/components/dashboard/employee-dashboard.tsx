@@ -110,7 +110,7 @@ export function EmployeeDashboard({
             <CardTitle className="text-base flex items-center gap-2">
               <FolderOpen className="h-4 w-4 text-primary" /> My Active Projects
             </CardTitle>
-            <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/projects")}>
+            <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/employee/projects")}>
               Go to Projects <ArrowRight className="h-3 w-3" />
             </Button>
           </CardHeader>
@@ -185,7 +185,7 @@ export function EmployeeDashboard({
           <CardTitle className="text-base flex items-center gap-2">
             <CheckSquare className="h-4 w-4 text-primary" /> My Tasks
           </CardTitle>
-          <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/tasks")}>
+          <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/employee/tasks")}>
             Manage Tasks <ArrowRight className="h-3 w-3" />
           </Button>
         </CardHeader>
@@ -195,7 +195,7 @@ export function EmployeeDashboard({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {stats.myTasks?.map((task: any) => (
-                <div key={task.id} className="p-3.5 rounded-lg border border-border bg-muted/10 hover:bg-muted/20 transition-all flex flex-col justify-between gap-3 cursor-pointer" onClick={() => navigate("/tasks")}>
+                <div key={task.id} className="p-3.5 rounded-lg border border-border bg-muted/10 hover:bg-muted/20 transition-all flex flex-col justify-between gap-3 cursor-pointer" onClick={() => navigate("/employee/tasks")}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <span className="text-xs font-bold text-foreground truncate block">{task.title}</span>
@@ -279,7 +279,7 @@ export function EmployeeDashboard({
             <CardTitle className="text-base flex items-center gap-2">
               <FileCheck className="h-4 w-4 text-primary" /> My Task Requests
             </CardTitle>
-            <Button onClick={() => navigate("/tasks")} variant="outline" size="sm" className="h-7 text-xs gap-1">
+            <Button onClick={() => navigate("/employee/tasks")} variant="outline" size="sm" className="h-7 text-xs gap-1">
               <Plus className="h-3 w-3" /> Request Task
             </Button>
           </CardHeader>
@@ -361,7 +361,7 @@ export function EmployeeDashboard({
               <CardTitle className="flex items-center gap-2 text-base">
                 <Flame className="h-4 w-4 text-orange-500 animate-pulse" /> Week's Social Content
               </CardTitle>
-              <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/content")}>
+              <Button variant="ghost" size="sm" className="text-xs h-7 gap-1" onClick={() => navigate("/employee/content-calendar")}>
                 Calendar <ArrowRight className="h-3 w-3" />
               </Button>
             </div>
@@ -381,7 +381,7 @@ export function EmployeeDashboard({
                   return (
                     <div
                       key={dayKey}
-                      onClick={() => navigate("/content")}
+                      onClick={() => navigate("/employee/content-calendar")}
                       className={cn(
                         "flex flex-col items-center gap-1 p-1.5 rounded-lg border cursor-pointer transition-colors hover:border-primary/40",
                         isCurrentDay ? "bg-primary/5 border-primary/30" : "border-border bg-card/50"

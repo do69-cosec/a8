@@ -87,7 +87,11 @@ export default function AttendancePage() {
   const { data: attendanceHistory, isLoading: historyLoading } = useListAttendance();
   const [isBreakPending, setIsBreakPending] = useState(false);
 
-  const isUserAdminOrManager = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "MANAGER";
+  const isFullAdmin = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(user?.systemRole || user?.role);
+  const isDelegatedAdmin = Boolean(user?.isDelegatedAdmin);
+  const userAllowedModules = Array.isArray(user?.allowedModules) ? user.allowedModules : [];
+
+  const isUserAdminOrManager = isFullAdmin || (isDelegatedAdmin && (userAllowedModules.length === 0 || userAllowedModules.includes("attendance")));
 
   const checkInMutation = useCheckIn({
     mutation: {

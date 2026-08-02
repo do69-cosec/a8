@@ -93,7 +93,15 @@ export async function ensureSubprojectsTable(): Promise<void> {
     `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS notes TEXT`,
     `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS start_date TIMESTAMP WITH TIME ZONE`,
     `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS due_date TIMESTAMP WITH TIME ZONE`,
-    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS assigned_to TEXT`
+    `ALTER TABLE subprojects ADD COLUMN IF NOT EXISTS assigned_to TEXT`,
+    `CREATE TABLE IF NOT EXISTS user_hidden_items (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      hidden_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL,
+      CONSTRAINT user_hidden_items_user_entity_unique UNIQUE(user_id, entity_type, entity_id)
+    )`
   ];
 
   for (const stmt of statements) {

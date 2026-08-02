@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/access";
 
 export interface SearchResultItem {
   id: string;
@@ -15,6 +16,9 @@ export async function globalSearch(query: string): Promise<SearchResultItem[]> {
   const q = query.trim().toLowerCase();
 
   try {
+    const user = await getCurrentUser();
+    const isPrivileged = user ? ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(user.systemRole) : false;
+
     // Clients
     const clients = await prisma.client.findMany({
       where: {
@@ -36,13 +40,18 @@ export async function globalSearch(query: string): Promise<SearchResultItem[]> {
     });
 
     // Tasks
+    const taskWhere: any = {
+      OR: [
+        { title: { contains: q } },
+        { description: { contains: q } }
+      ]
+    };
+    if (user && !isPrivileged) {
+      taskWhere.assigneeId = user.id;
+    }
+
     const tasks = await prisma.task.findMany({
-      where: {
-        OR: [
-          { title: { contains: q } },
-          { description: { contains: q } }
-        ]
-      },
+      where: taskWhere,
       take: 5
     });
 

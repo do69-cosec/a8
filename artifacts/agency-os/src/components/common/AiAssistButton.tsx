@@ -31,7 +31,8 @@ interface AiAssistButtonProps {
 }
 
 function getToken() {
-  return typeof window !== "undefined" ? localStorage.getItem("agency_token") : null;
+  if (typeof window === "undefined") return "";
+  return localStorage.getItem("agency_token") || localStorage.getItem("token") || localStorage.getItem("auth_token") || "";
 }
 
 export function AiAssistButton({
@@ -54,11 +55,12 @@ export function AiAssistButton({
     }
     setLoading(true);
     try {
+      const token = getToken();
       const res = await fetch("/api/ai/generate", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           prompt,

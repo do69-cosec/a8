@@ -1,10 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import { signToken as jwtSignToken, verifyToken as jwtVerifyToken } from "./jwt";
 import { db } from "@workspace/db";
 import { sessions, users } from "@workspace/db/schema";
 import { eq, and, gt } from "drizzle-orm";
-
-const JWT_SECRET = process.env.JWT_SECRET ?? "agency-os-secret-key-change-in-prod";
 
 export type AuthUser = {
   id: string;
@@ -22,12 +20,13 @@ declare global {
 }
 
 export function signToken(userId: string): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "7d" });
+  return jwtSignToken(userId);
 }
 
 export function verifyToken(token: string): { userId: string } | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as { userId: string };
+    const payload = jwtVerifyToken(token);
+    return { userId: payload.sub };
   } catch {
     return null;
   }

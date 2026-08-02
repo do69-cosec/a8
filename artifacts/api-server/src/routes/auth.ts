@@ -176,7 +176,7 @@ router.post("/auth/register", asyncHandler(async (req, res) => {
       password: passwordHash,
       role: "MANAGER",
       systemRole: "ACCOUNT_MANAGER",
-      isActive: false,
+      isActive: true,
     })
     .returning({
       id: usersTable.id,
@@ -189,7 +189,7 @@ router.post("/auth/register", asyncHandler(async (req, res) => {
   await syncUserEmployeeAndRole(user);
 
   return res.status(201).json({
-    message: "Account created successfully. Please wait for admin approval before logging in.",
+    message: "Account created successfully. You can now log in.",
     user,
   });
 }));

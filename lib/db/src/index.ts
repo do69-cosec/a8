@@ -41,11 +41,14 @@ if (!envLoaded && fs.existsSync("/.env")) {
   dotenv.config({ path: "/.env", override: true });
 }
 
-const POPULATED_NEON_URL = "postgresql://postgres:agency_123management@db.dndbbrhkrffxkvqiiujw.supabase.co:5432/postgres";
+const POPULATED_NEON_URL = "postgresql://postgres.dndbbrhkrffxkvqiiujw:agency_123management@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres";
 
 let databaseUrl = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || POPULATED_NEON_URL;
 if (databaseUrl) {
   let cleanUrl = databaseUrl.trim();
+  if (cleanUrl.includes("agency@123management")) {
+    cleanUrl = cleanUrl.replace("agency@123management", "agency_123management");
+  }
   if (cleanUrl.startsWith("DATABASE_URL=") || cleanUrl.startsWith("NEON_DATABASE_URL=")) {
     cleanUrl = cleanUrl.substring(cleanUrl.indexOf("=") + 1).trim();
   }
@@ -621,6 +624,43 @@ pool.connect = function(cb?: any) {
 
 // Initialize drizzle DB with our hybrid pool
 const db = drizzle(pool, { schema });
+
+// Self-healing database schema migrations
+(async () => {
+  try {
+    if (!isAlaSqlMode() && databaseUrl) {
+      const client = new pg.Client({
+        connectionString: databaseUrl,
+        ssl: { rejectUnauthorized: false }
+      });
+      await client.connect();
+      await client.query(`
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "is_delegated_admin" boolean DEFAULT false;
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "portal_mode" text DEFAULT 'MODE_1';
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "view_all_clients" boolean DEFAULT false;
+
+        CREATE TABLE IF NOT EXISTS "audit_logs" (
+          "id" text PRIMARY KEY,
+          "admin_user_id" text NOT NULL,
+          "admin_user_name" text,
+          "target_user_id" text NOT NULL,
+          "target_user_name" text,
+          "action" text NOT NULL,
+          "permissions_added" jsonb DEFAULT '[]'::jsonb,
+          "permissions_removed" jsonb DEFAULT '[]'::jsonb,
+          "reason" text,
+          "details" text,
+          "created_at" timestamp DEFAULT now() NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "audit_logs_target_user_idx" ON "audit_logs" ("target_user_id");
+        CREATE INDEX IF NOT EXISTS "audit_logs_admin_user_idx" ON "audit_logs" ("admin_user_id");
+      `);
+      await client.end();
+    }
+  } catch (err: any) {
+    console.warn("[AI Studio] Schema check warning:", err?.message || err);
+  }
+})();
 
 export { pool, db };
 export * from "./schema/index.js";

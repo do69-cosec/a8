@@ -58,6 +58,8 @@ router.get("/", requirePermission("clients.view"), asyncHandler(async (req, res)
   const systemRole = (req as any).userSystemRole;
   const isPrivileged = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(systemRole ?? "");
 
+  const viewAllClients = Boolean((req as any).userViewAllClients) || isPrivileged;
+
   const conditions = [];
   if (search) {
     conditions.push(
@@ -69,7 +71,7 @@ router.get("/", requirePermission("clients.view"), asyncHandler(async (req, res)
   }
   if (category) conditions.push(eq(clientsTable.category, category));
 
-  if (!isPrivileged && userId) {
+  if (!viewAllClients && userId) {
     // Find client IDs associated with projects assigned to this user
     const assignedProjects = await db
       .select({ clientId: projectsTable.clientId })

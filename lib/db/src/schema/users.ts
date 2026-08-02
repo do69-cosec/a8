@@ -12,6 +12,9 @@ export const usersTable = pgTable("users", {
   department: text("department"),
   isActive: boolean("is_active").default(true),
   allowedModules: jsonb("allowed_modules").$type<string[]>().default([]),
+  isDelegatedAdmin: boolean("is_delegated_admin").default(false),
+  portalMode: text("portal_mode").default("MODE_1"),
+  viewAllClients: boolean("view_all_clients").default(false),
   
   // Audit fields
   createdAt: timestamp("created_at").defaultNow().notNull(),

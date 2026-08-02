@@ -179,4 +179,20 @@ router.post(
   }),
 );
 
+router.post(
+  "/generate",
+  asyncHandler(async (req, res) => {
+    const { prompt, context, existingText } = req.body as { prompt?: string; context?: string; existingText?: string };
+
+    if (!prompt || !prompt.trim()) {
+      throw createError("prompt is required", 400);
+    }
+
+    const systemPrompt = `You are a professional assistant writing content for an agency management system. Context: ${context || "general"}. ${existingText ? `Existing text to improve or base on: ${existingText}` : ""} Return clear, polished response text.`;
+
+    const text = await generateWithAI(systemPrompt, prompt);
+    res.json({ text });
+  }),
+);
+
 export default router;

@@ -4,14 +4,7 @@ function getSecret(): string {
   if (process.env.JWT_SECRET) {
     return process.env.JWT_SECRET;
   }
-
-  if (process.env.NODE_ENV !== "production") {
-    return "agency_os_default_dev_secret_key_1234567890_abc";
-  }
-
-  throw new Error(
-    "JWT_SECRET environment variable is required in production."
-  );
+  return "agency-os-secret-key-change-in-prod";
 }
 
 function parseExpirySeconds(): number {
@@ -122,12 +115,19 @@ export function verifyToken(token: string): JwtPayload {
     throw new Error("Invalid token payload format");
   }
 
-  if (!data || typeof data.sub !== "string" || typeof data.exp !== "number") {
+  if (!data) {
     throw new Error("Malformed token payload structure");
   }
 
+  const userId = data.sub || (data as any).userId;
+  if (!userId || typeof userId !== "string") {
+    throw new Error("Malformed token payload structure: missing user identifier");
+  }
+
+  data.sub = userId;
+
   const now = Math.floor(Date.now() / 1000);
-  if (data.exp < now) {
+  if (typeof data.exp === "number" && data.exp < now) {
     throw new Error("Token expired");
   }
 

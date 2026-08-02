@@ -59,7 +59,11 @@ export default function MeetingsPage() {
   const { data: projects } = useListProjects();
   const { data: usersList } = useListUsers();
 
-  const isUserAdminOrManager = user?.systemRole === "SUPER_ADMIN" || user?.systemRole === "MANAGER" || user?.role === "ADMIN";
+  const isFullAdmin = ["SUPER_ADMIN", "ADMIN", "MANAGER", "ACCOUNT_MANAGER"].includes(user?.systemRole || user?.role);
+  const isDelegatedAdmin = Boolean(user?.isDelegatedAdmin);
+  const userAllowedModules = Array.isArray(user?.allowedModules) ? user.allowedModules : [];
+
+  const isUserAdminOrManager = isFullAdmin || (isDelegatedAdmin && (userAllowedModules.length === 0 || userAllowedModules.includes("meetings")));
 
   const canManageMeeting = (m: MeetingItem) => {
     if (!m) return false;
@@ -241,9 +245,11 @@ export default function MeetingsPage() {
               Schedule, manage, and coordinate team & client meetings seamlessly.
             </p>
           </div>
-          <Button onClick={openCreateDialog} className="gap-2 shadow-xs shrink-0">
-            <Plus className="h-4 w-4" /> Schedule Meeting
-          </Button>
+          {isUserAdminOrManager && (
+            <Button onClick={openCreateDialog} className="gap-2 shadow-xs shrink-0">
+              <Plus className="h-4 w-4" /> Schedule Meeting
+            </Button>
+          )}
         </div>
 
         {/* Filters & Search Bar */}

@@ -24,6 +24,8 @@ import { Plus, Trash2, UserCog, Mail, Pencil } from "lucide-react";
 import { useAuth } from "@/App";
 import { cn } from "@/lib/utils";
 import { ENABLE_PROPOSALS } from "@/lib/constants";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UserAccessManagement } from "@/components/UserAccessManagement";
 
 const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
   SUPER_ADMIN: { label: "Super Admin", className: "bg-violet-100 text-violet-700" },
@@ -206,87 +208,108 @@ export default function UsersPage() {
 
   return (
     <div className="p-6 animated-fade-in space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold font-heading">Team & Roles</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{users?.length ?? 0} team members</p>
+      <Tabs defaultValue="directory" className="w-full">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+          <div>
+            <h1 className="text-2xl font-bold font-heading">Team & Roles</h1>
+            <p className="text-sm text-muted-foreground mt-0.5">{users?.length ?? 0} team members</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <TabsList className="bg-muted p-1">
+              <TabsTrigger value="directory" className="text-xs">Team Directory</TabsTrigger>
+              <TabsTrigger value="permissions" className="text-xs">User Access Management</TabsTrigger>
+            </TabsList>
+            {isAdmin && (
+              <Button onClick={openAdd} className="gap-2 btn-micro-anim" data-testid="add-user-btn">
+                <Plus className="h-4 w-4" /> Add Member
+              </Button>
+            )}
+          </div>
         </div>
-        {isAdmin && (
-          <Button onClick={openAdd} className="gap-2 btn-micro-anim" data-testid="add-user-btn">
-            <Plus className="h-4 w-4" /> Add Member
-          </Button>
-        )}
-      </div>
 
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i}><CardContent className="p-5"><Skeleton className="h-24" /></CardContent></Card>
-          ))}
-        </div>
-      ) : (users ?? []).length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <UserCog className="h-12 w-12 mx-auto mb-3 opacity-30" />
-          <p className="font-medium">No team members yet</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {(users ?? []).map((u) => {
-            const rc = ROLE_CONFIG[u.systemRole ?? "ACCOUNT_MANAGER"];
-            return (
-              <Card key={u.id} className="scale-hover">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                        <span className="text-sm font-bold text-primary uppercase">
-                          {u.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
-                        </span>
+        <TabsContent value="directory" className="space-y-4">
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Card key={i}><CardContent className="p-5"><Skeleton className="h-24" /></CardContent></Card>
+              ))}
+            </div>
+          ) : (users ?? []).length === 0 ? (
+            <div className="text-center py-16 text-muted-foreground">
+              <UserCog className="h-12 w-12 mx-auto mb-3 opacity-30" />
+              <p className="font-medium">No team members yet</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {(users ?? []).map((u) => {
+                const rc = ROLE_CONFIG[u.systemRole ?? "ACCOUNT_MANAGER"];
+                return (
+                  <Card key={u.id} className="scale-hover">
+                    <CardContent className="p-5">
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                            <span className="text-sm font-bold text-primary uppercase">
+                              {u.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="font-semibold text-sm">{u.name}</p>
+                            <p className="text-xs text-muted-foreground">{u.department ?? "—"}</p>
+                          </div>
+                        </div>
+                        {isAdmin && (
+                          <div className="flex gap-1">
+                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(u)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive"
+                              onClick={() => deleteMutation.mutate({ id: u.id })}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                      <div>
-                        <p className="font-semibold text-sm">{u.name}</p>
-                        <p className="text-xs text-muted-foreground">{u.department ?? "—"}</p>
+
+                      <div className="flex items-center gap-2 mb-3">
+                        <Badge variant="secondary" className={cn("text-[11px]", rc?.className)}>
+                          {rc?.label ?? u.systemRole}
+                        </Badge>
+                        {u.isDelegatedAdmin && (
+                          <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-300">
+                            Delegated Admin
+                          </Badge>
+                        )}
                       </div>
-                    </div>
-                    {isAdmin && (
-                      <div className="flex gap-1">
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(u)}>
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive"
-                          onClick={() => deleteMutation.mutate({ id: u.id })}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
+                        <Mail className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{u.email}</span>
                       </div>
-                    )}
-                  </div>
 
-                  <Badge variant="secondary" className={cn("text-[11px] mb-3", rc?.className)}>
-                    {rc?.label ?? u.systemRole}
-                  </Badge>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground">Active</span>
+                        <Switch
+                          checked={u.isActive ?? true}
+                          onCheckedChange={(v) => toggleActive(u.id, v)}
+                          disabled={!isAdmin || u.id === user?.id}
+                          data-testid={`toggle-user-${u.id}`}
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
 
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-3">
-                    <Mail className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{u.email}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Active</span>
-                    <Switch
-                      checked={u.isActive ?? true}
-                      onCheckedChange={(v) => toggleActive(u.id, v)}
-                      disabled={!isAdmin || u.id === user?.id}
-                      data-testid={`toggle-user-${u.id}`}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+        <TabsContent value="permissions">
+          <UserAccessManagement />
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>

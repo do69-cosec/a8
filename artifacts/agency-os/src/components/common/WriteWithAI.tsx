@@ -65,7 +65,8 @@ const CONTEXT_CONFIG: Record<WriteWithAIContext, { label: string; placeholder: s
 };
 
 function getToken() {
-  return typeof window !== "undefined" ? localStorage.getItem("agency_token") : null;
+  if (typeof window === "undefined") return "";
+  return localStorage.getItem("agency_token") || localStorage.getItem("token") || localStorage.getItem("auth_token") || "";
 }
 
 interface WriteWithAIProps {
@@ -87,11 +88,12 @@ export function WriteWithAI({ context, onFill }: WriteWithAIProps) {
     }
     setLoading(true);
     try {
+      const token = getToken();
       const res = await fetch("/api/ai/fill-form", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ prompt, context }),
       });
